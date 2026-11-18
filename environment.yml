@@ -1,0 +1,17 @@
+name: anonml
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - numpy
+  - pandas
+  - scipy
+  - scikit-learn
+  - matplotlib
+  - seaborn
+  - jupyter
+  - pyyaml
+  - tqdm
+  - pytest
+  - ruff
+  - pip
