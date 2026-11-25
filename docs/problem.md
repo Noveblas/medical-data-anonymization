@@ -17,7 +17,7 @@ re-identification attacks?>>
 4. Compare against a baseline <<FILL: e.g. no anonymization / generalization>>.
 
 ## Input and output
-- Input: <<FILL: dataset, number of records and variables>>
+- Input: el dataset cualquiera. 
 - Output: anonymized dataset + privacy and utility metrics
 
 ## Out of scope
