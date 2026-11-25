@@ -17,7 +17,7 @@ re-identification attacks?
 4. Compare against a baseline <<FILL: e.g. no anonymization / generalization>>.
 
 ## Input and output
-- Input: el dataset cualquiera. 
+- Input: Cardiovascular Disease dataset (Svetlana Ulianova), UCI Machine Learning Repository id 45 («Heart Disease»; subset Cleveland).
 - Output: anonymized dataset + privacy and utility metrics
 
 ## Out of scope
