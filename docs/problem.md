@@ -6,9 +6,9 @@ Our objective is motivated by achieving protection of the QI while keeping them 
 release significant analysis/diagnosis of their conditions.
 
 ## Research question
-<<FILL: e.g. How much predictive utility is lost when hospital records are
+How much predictive utility is lost when hospital records are
 anonymized with clustering-based microaggregation at a level that resists
-re-identification attacks?>>
+re-identification attacks?
 
 ## Objectives
 1. Anonymize the dataset with K-means microaggregation (and <<FILL: variants>>).
