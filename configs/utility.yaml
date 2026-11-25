@@ -1,0 +1,3 @@
+info_loss: [sse, il_ratio]
+distribution_tests: [ks]
+check_correlations: true

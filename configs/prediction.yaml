@@ -1,0 +1,8 @@
+task: <<FILL: classification | regression>>
+baseline: logistic_regression
+model: random_forest
+cv_folds: 5
+metrics: [<<FILL: accuracy, f1, auc | rmse>>]
+scenarios: [train_original, train_anonymized]   # always test on original
+device: cpu
+seed: 42

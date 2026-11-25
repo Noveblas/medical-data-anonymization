@@ -3,46 +3,36 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .venv/
-venv/
 .ipynb_checkpoints/
 .pytest_cache/
 .ruff_cache/
-.mypy_cache/
 
 # Data: never commit real data
 data/raw/*
 data/interim/*
 data/processed/*
+data/external/*
 data/anonymized/*
 !data/**/.gitkeep
-*.csv.gz
-*.parquet
-*.zip
 
-# Models and checkpoints
-checkpoints/*
-!checkpoints/.gitkeep
+# Models
+checkpoints/
 *.pt
-*.pth
-*.ckpt
-*.joblib
 *.pkl
+*.joblib
 
-# Secrets and local config
+# Secrets
 .env
-*.key
 
-# LaTeX build files (keep .tex and the final .pdf)
+# LaTeX build files
 report/**/*.aux
 report/**/*.log
 report/**/*.out
-report/**/*.toc
 report/**/*.bbl
 report/**/*.blg
 report/**/*.synctex.gz
 
-# OS and editors
+# OS / editors
 .DS_Store
-Thumbs.db
 .vscode/
 .idea/

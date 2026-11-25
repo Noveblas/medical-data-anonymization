@@ -30,7 +30,7 @@
 ## Getting started
 
 - **Requirements:** Python <<FILL: version, e.g. 3.11>>, <<FILL: GPU needed? yes/no>>.
-- **Install:** create a virtual environment, then `pip install -r requirements.txt` and `pip install -e .`.
+- **Install:** `conda env create -f environment.yml` and `conda activate anonml`
 - **Data:** <<FILL: where to download the dataset and which folder to put it in>>.
 - **Run everything:** `python scripts/run_all.py --config configs/` <<FILL: confirm once implemented>>.
 - **Run one stage:** `python scripts/run_eda.py`, `run_anonymization.py`, `run_attack.py`, `run_utility.py`, `run_prediction.py`.

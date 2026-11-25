@@ -1,0 +1,7 @@
+#Windows y Mac/Linux marcan el final de línea con caracteres distintos. el archivo .gitattributes le dice a Git que unifique esos saltos de línea automáticamente. Es solo una línea y te olvidas del tema.
+
+* text=auto
+*.ipynb filter=nbstripout
+*.ipynb diff=ipynb
+
+#Las dos últimas líneas solo surten efecto si cada miembro ejecuta una vez en la terminal nbstripout --install. Esto no se puede hacer desde GitHub.

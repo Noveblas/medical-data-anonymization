@@ -1,0 +1,6 @@
+type: linkage           # linkage | attribute_inference
+known_columns: [<<FILL: quasi-identifiers the attacker knows>>]
+aux_fraction: 0.3       # share of records the attacker has
+distance: euclidean
+repetitions: 5
+seed: 42

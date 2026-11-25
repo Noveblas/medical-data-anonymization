@@ -1,0 +1,7 @@
+method: kmeans          # kmeans | kmedians | kmedoids | dbscan | kernel_kmeans
+min_group_size: [3, 5, 10]   # k of k-anonymity (values to test)
+n_clusters: null        # only if the method needs it
+scaling: standard       # standard | minmax
+max_iter: 300
+seed: 42
+output_dir: data/anonymized/

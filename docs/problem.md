@@ -1,0 +1,30 @@
+# Problem statement
+
+## Motivation
+The dataset used in this analysis contains sensitive information from a wide range of patients.
+Our objective is motivated by achieving protection of the QI while keeping them usable and
+release significant analysis/diagnosis of their conditions.
+
+## Research question
+<<FILL: e.g. How much predictive utility is lost when hospital records are
+anonymized with clustering-based microaggregation at a level that resists
+re-identification attacks?>>
+
+## Objectives
+1. Anonymize the dataset with K-means microaggregation (and <<FILL: variants>>).
+2. Attack the anonymized data to measure re-identification risk.
+3. Measure information loss and the effect on a prediction task.
+4. Compare against a baseline <<FILL: e.g. no anonymization / generalization>>.
+
+## Input and output
+- Input: <<FILL: dataset, number of records and variables>>
+- Output: anonymized dataset + privacy and utility metrics
+
+## Out of scope
+<<FILL: e.g. images, free text, differential privacy>>
+
+## Glossary
+- **Quasi-identifier:** attribute that, combined with others, can identify a person (age, sex, postcode).
+- **Sensitive attribute:** what must stay protected (diagnosis).
+- **k-anonymity:** every record is indistinguishable from at least k−1 others.
+- **Microaggregation:** grouping records into clusters of at least k and replacing values by the cluster centroid.

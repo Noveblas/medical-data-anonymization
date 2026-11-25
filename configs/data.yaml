@@ -1,0 +1,11 @@
+raw_file: data/raw/<<FILL: file name>>
+target: <<FILL: column to predict>>
+drop_identifiers: [<<FILL: name, patient_id, ...>>]
+quasi_identifiers: [<<FILL: age, sex, zip_code, ...>>]
+sensitive: [<<FILL: diagnosis, ...>>]
+numeric: [<<FILL>>]
+categorical: [<<FILL>>]
+missing_strategy: <<FILL: drop | median | mode>>
+split: {train: 0.7, val: 0.15, test: 0.15}
+stratify: <<FILL: target column or null>>
+seed: 42
