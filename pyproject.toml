@@ -21,3 +21,11 @@ testpaths = ["test"]
 
 [tool.ruff]
 line-length = 100
+
+[project.scripts]
+anonml-eda       = "anonml.cli:run_eda"
+anonml-anonymize = "anonml.cli:run_anonymization"
+anonml-attack    = "anonml.cli:run_attack"
+anonml-utility   = "anonml.cli:run_utility"
+anonml-predict   = "anonml.cli:run_prediction"
+anonml-all       = "anonml.cli:run_all"
