@@ -4,9 +4,9 @@ version = "0.1.0"
 description = "Clustering-based anonymization of hospital records, privacy attacks and utility evaluation."
 requires-python = ">=3.11"
 authors = [
-  { name = Marco Novellini Blasco },
-  { name = Ignacio Ibañez Mico },
-  { name = Marcos Aldana Llavero },
+  { name = "Marco Novellini Blasco" },
+  { name = "Ignacio Ibañez Mico" },
+  { name = "Marcos Aldana Llavero" },
 ]
 
 [build-system]
