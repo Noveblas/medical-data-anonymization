@@ -45,3 +45,6 @@ Raw data goes in data/raw/ and is never modified or committed.
 - Ask before making methodological decisions or adding dependencies.
 - Split data before fitting any predictive step, to avoid leakage.
 - Run the code and tests before saying something works.
+
+Current file: data/raw/processed.cleveland.data (no header, "?" = missing, target "num").
+Read data/README.md for column descriptions before working with the data.
