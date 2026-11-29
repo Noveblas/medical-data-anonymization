@@ -1,8 +1,8 @@
 """Command-line entry points, one per pipeline stage.
 
 Each function is registered as a terminal command in pyproject.toml
-([project.scripts]). They only parse arguments for now; the real logic
-will call the modules in src/anonml/.
+([project.scripts]). They only parse arguments and call the modules in
+src/anonml/, where the real logic lives. Implemented so far: anonml-eda.
 """
 from __future__ import annotations
 
@@ -22,9 +22,23 @@ def _parse(description: str, default_config: str, argv=None) -> argparse.Namespa
 
 
 def run_eda(argv=None) -> None:
-    """Exploratory data analysis."""
+    """Phase 1: load, validate, clean and split the data, then run the EDA."""
     args = _parse("Run the exploratory data analysis.", "configs/data.yaml", argv)
-    raise NotImplementedError("TODO: EDA")
+
+    # Draw figures without opening windows (works the same on Mac, Windows and servers).
+    import matplotlib
+
+    matplotlib.use("Agg")
+
+    from anonml.config import load_config
+    from anonml.eda.pipeline import run_eda as eda_pipeline
+    from anonml.utils.logging import get_logger
+
+    logger = get_logger()
+    cfg = load_config(args.config)
+    logger.info("Config: %s (dataset '%s')", args.config, cfg["name"])
+    eda_pipeline(cfg, logger)
+    logger.info("EDA finished.")
 
 
 def run_anonymization(argv=None) -> None:

@@ -59,7 +59,31 @@ df = pd.read_csv(
 )
 ```
 
-The path is relative to the repository root.
+The path is relative to the repository root. In the project code, use
+`anonml.data.load_raw(cfg)` instead: it reads the same settings from
+`configs/data.yaml` and `validate_raw` checks rows, columns, codes and SHA-256.
+
+### Column roles (`configs/data.yaml`)
+
+| Role | Columns |
+| --- | --- |
+| Direct identifiers | none |
+| Quasi-identifiers | `age`, `sex`, `trestbps`, `chol`, `fbs` |
+| Sensitive attribute | `num` |
+| Numeric | `age`, `trestbps`, `chol`, `thalach`, `oldpeak`, `ca` |
+| Categorical | `sex`, `cp`, `fbs`, `restecg`, `exang`, `slope`, `thal` |
+| Target | `num`, binarized as `num_bin` = 1 if `num` > 0 |
+
+### Processed data (output of `anonml-eda`)
+
+Written to `data/processed/cleveland/` (not versioned):
+
+- `train.csv`, `val.csv`, `test.csv` — 70 / 15 / 15 % split, stratified by `num_bin`
+  (212 / 45 / 46 rows), with missing values filled and the extra column `num_bin`.
+- The first column, `row_id`, is the original row number (0-based) in the raw file.
+  It is not a patient identifier; it only lets us trace a record back (needed to
+  evaluate re-identification attacks). Drop it before training or anonymizing.
+- `imputation.json` — fill values (mode of `ca` and `thal`) learned on the train split only.
 
 ### Credit
 
