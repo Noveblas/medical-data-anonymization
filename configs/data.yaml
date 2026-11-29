@@ -1,5 +1,5 @@
-raw_file: data/raw/<<FILL: file name>>
-target: <<FILL: column to predict>>
+raw_file: data/raw/processed.cleveland.data
+target: num
 drop_identifiers: [<<FILL: name, patient_id, ...>>]
 quasi_identifiers: [<<FILL: age, sex, zip_code, ...>>]
 sensitive: [<<FILL: diagnosis, ...>>]
