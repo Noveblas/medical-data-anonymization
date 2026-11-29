@@ -4,7 +4,7 @@ Each function is registered as a terminal command in pyproject.toml
 ([project.scripts]). They only parse arguments for now; the real logic
 will call the modules in src/anonml/.
 """
-from future import annotations
+from __future__ import annotations
 
 import argparse
 from pathlib import Path

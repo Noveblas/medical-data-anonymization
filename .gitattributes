@@ -5,3 +5,5 @@
 *.ipynb diff=ipynb
 
 #Las dos últimas líneas solo surten efecto si cada miembro ejecuta una vez en la terminal nbstripout --install. Esto no se puede hacer desde GitHub.
+results/experiments.csv merge=union
+docs/decisions.md merge=union
