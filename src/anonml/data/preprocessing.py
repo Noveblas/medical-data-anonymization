@@ -16,8 +16,12 @@ def binarize_target(df: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     opts = cfg.get("binarize_target") or {}
     if not opts.get("enabled", False):
         return df
+    target = cfg["target"]
+    missing_count = df[target].isna().sum()
+    if missing_count:
+        raise ValueError(f"Target '{target}' has {missing_count} missing values; cannot binarize it.")
     df = df.copy()
-    df[opts["new_name"]] = (df[cfg["target"]] > opts["threshold"]).astype(int)
+    df[opts["new_name"]] = (df[target] > opts["threshold"]).astype(int)
     return df
 
 
@@ -59,7 +63,8 @@ def apply_imputer(
 ) -> pd.DataFrame:
     """Fill missing values with the learned values and drop rows marked 'drop'.
 
-    `int_columns` (from whole_number_columns) are then stored as int.
+    By default, there is no integer conversion. If `int_columns` is supplied,
+    convert those columns to int64 only when all filled values fit exactly.
     Raises ValueError if a column still has missing values but no strategy.
     """
     df = df.fillna(value=fill_values)
@@ -69,17 +74,19 @@ def apply_imputer(
     still_missing = [c for c in df.columns if df[c].isna().any()]
     if still_missing:
         raise ValueError(f"Missing values without a strategy in config: {still_missing}")
-    if int_columns:
-        df = df.astype({col: int for col in int_columns})
+    for col in int_columns or []:
+        values = df[col]
+        # A value must be both integral and representable as a signed 64-bit integer.
+        if (values % 1 == 0).all() and values.between(-(2**63), 2**63, inclusive="left").all():
+            df[col] = values.astype("int64")
     return df
 
 
 def whole_number_columns(df: pd.DataFrame) -> list[str]:
     """Float columns whose (non-missing) values are all whole numbers, e.g. age 63.0.
 
-    Pandas reads them as float because of the '?' values; after imputation they
-    can be stored as int. Decided once on the cleaned data so every split gets
-    the same types. This only looks at the type of the values, it learns nothing.
+    This only identifies candidates: imputation may introduce a fraction.
+    apply_imputer checks that the actual conversion is lossless.
     """
     cols = []
     for col in df.columns:

@@ -11,7 +11,7 @@
 
 ## Pipeline
 
-1. **EDA** — load and validate the raw file, clean it, split it into train / validation / test (stratified), fill missing values with train statistics, explore the data and measure the re-identification risk *before* anonymization. Command: `anonml-eda`.
+1. **EDA** — validate the raw file, clean and split the data, and fill missing values with train statistics. Use the full cleaned data for global quality checks and descriptive privacy metrics before anonymization; use only train for correlations and comparisons by diagnosis. Both views use data before imputation. Command: `anonml-eda`.
 2. **Anonymization** — clustering-based microaggregation (K-means as base method, plus <<FILL: variants you keep>>).
 3. **Attack** — estimate re-identification / attribute-inference risk on the anonymized data.
 4. **Utility** — measure information loss and the effect on a downstream task.
@@ -23,7 +23,7 @@
   - `cli.py` — terminal commands (`anonml-eda`, `anonml-anonymize`, ...), registered in `pyproject.toml`.
   - `config.py` — loads and checks the YAML configs; paths are relative to the repository root.
   - `data/` — loading and validation (`loader.py`), cleaning and imputation (`preprocessing.py`), train/val/test split (`splits.py`).
-  - `eda/` — descriptive tables (`profiling.py`), pre-anonymization privacy risk (`privacy.py`), figures (`plots.py`) and the phase-1 pipeline (`pipeline.py`).
+  - `eda/` — descriptive tables (`profiling.py`), pre-anonymization privacy metrics (`privacy.py`), figures (`plots.py`) and the phase-1 pipeline (`pipeline.py`).
   - `utils/` — seed, logging and save helpers.
 - `configs/` — YAML files with all parameters. Everything specific to a dataset is in `configs/data.yaml`.
 - `data/` — data files are not versioned; see [`data/README.md`](data/README.md) to obtain and place the dataset.
@@ -51,8 +51,8 @@
 - **Other stages:** `anonml-anonymize`, `anonml-attack`, `anonml-utility`, `anonml-predict` and `anonml-all` exist but are not implemented yet.
 - **Outputs of `anonml-eda`** (not committed, regenerate them with the command):
   - `data/processed/cleveland/` — `train.csv`, `val.csv`, `test.csv` (imputed) and `imputation.json`.
-  - `results/tables/cleveland/` — profile, outliers, correlations, split summary, privacy risk (CSV) and the validation report.
-  - `results/figures/cleveland/` — distributions, box plots, categorical counts, correlations, privacy risk (PNG).
+  - `results/tables/cleveland/` — profile, outliers, correlations, split summary, privacy metrics (CSV) and the validation report.
+  - `results/figures/cleveland/` — distributions, box plots, categorical counts, correlations, privacy metrics (PNG).
 
 ## Team and contributions
 

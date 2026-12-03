@@ -38,6 +38,7 @@ binarize_target:
 drop_identifiers: []            # direct identifiers (name, id...): Cleveland has none
 quasi_identifiers: [age, sex, trestbps, chol, fbs]
 sensitive: [num]
+# Predictor roles exclude both targets. The exported row_id is for traceability only.
 numeric: [age, trestbps, chol, thalach, oldpeak, ca]
 categorical: [sex, cp, fbs, restecg, exang, slope, thal]
 

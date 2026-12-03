@@ -172,7 +172,7 @@ def plot_correlations(corr: pd.DataFrame):
 
 
 def plot_privacy_by_qi(table: pd.DataFrame, k_values: list[int]):
-    """% of records that are unique or below k as the attacker knows more QIs.
+    """Percentage of records in unique or small classes as QIs are added.
 
     `table` is the output of privacy.privacy_by_qi_prefix.
     """
@@ -187,10 +187,11 @@ def plot_privacy_by_qi(table: pd.DataFrame, k_values: list[int]):
             positions = [x + (i - (len(series) - 1) / 2) * width for x in range(len(labels))]
             ax.bar(positions, table[column], width=width * 0.92, color=color, label=name)
         ax.set_xticks(range(len(labels)), labels)
-        ax.set(ylim=(0, 100), ylabel="% of records", xlabel="quasi-identifiers known by the attacker")
-        ax.set_title("Re-identification risk before anonymization", pad=26)
+        ax.set(ylim=(0, 100), ylabel="Percentage of records", xlabel="Quasi-identifiers (added cumulatively)")
+        ax.set_title("Unique and small classes before anonymization", pad=44)
         ax.grid(axis="x", visible=False)
-        ax.legend(loc="lower left", bbox_to_anchor=(0, 1.0), ncols=len(series))
+        ax.legend(loc="lower left", bbox_to_anchor=(0, 1.0), ncols=len(series),
+                  title="Nested thresholds (percentages are not additive)")
         fig.tight_layout()
     return fig
 
@@ -200,8 +201,8 @@ def plot_class_sizes(distribution: pd.DataFrame, qi: list[str]):
     with plt.rc_context(STYLE):
         fig, ax = plt.subplots(figsize=(6, 3.2))
         ax.bar(distribution["class_size"].astype(str), distribution["n_records"], color=SINGLE_COLOR, width=0.6)
-        ax.set(xlabel="equivalence class size", ylabel="records",
-               title=f"Class sizes with QI = {', '.join(qi)}")
+        ax.set(xlabel="Equivalence class size", ylabel="Number of records",
+               title=f"Class sizes before anonymization\nQI = {', '.join(qi)}")
         ax.grid(axis="x", visible=False)
         fig.tight_layout()
     return fig
