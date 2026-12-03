@@ -11,7 +11,7 @@
 | 2026-11-29 | No direct identifiers to drop | The Cleveland file has no name or patient id | Team |
 | 2026-11-29 | Missing values (`ca` 4, `thal` 2): fill with the mode, learned on the train split only | Only 6 rows (2 %); keeps every record; computing the mode on train avoids leakage | Team |
 | 2026-11-29 | Split 70 / 15 / 15, stratified by `num_bin`, seed 42 | Keeps the class balance in the small validation and test sets (~45 rows) | Team |
-| 2026-11-29 | Descriptive EDA and pre-anonymization privacy analysis use the full cleaned data (before imputation) | They only count and describe, nothing is fitted; the released dataset would contain all records | Proposed, to confirm |
-| 2026-11-29 | Outliers are reported, not removed | Values are clinically plausible (e.g. `chol` 564); removing them is a modelling choice for later phases | Proposed, to confirm |
+| 2026-11-29 | Descriptive EDA and pre-anonymization privacy analysis use the full cleaned data (before imputation) | They only count and describe, nothing is fitted. The released dataset is the anonymized train split, so the before/after privacy comparison is recomputed on train in the anonymization phase | Team |
+| 2026-11-29 | Outliers are reported, not removed | Values are clinically plausible (e.g. `chol` 564). They are kept through anonymization and their distortion is studied in the error analysis | Team |
 | 2026-11-29 | `results/figures/` and `results/tables/` are not committed | They are regenerated with `anonml-eda` | Team |
 | 2026-11-29 | `environment.yml` pins scientific libraries to major.minor | Same results on Mac and Windows | Team |
