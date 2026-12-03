@@ -1,11 +1,66 @@
+# Dataset configuration. Everything that is specific to one dataset lives here,
+# so switching to another dataset means writing a new YAML, not changing code.
+
+name: cleveland                 # used to name the output sub-folders
+
+# --- Raw file -----------------------------------------------------------------
 raw_file: data/raw/processed.cleveland.data
+columns: [age, sex, cp, trestbps, chol, fbs, restecg, thalach, exang, oldpeak, slope, ca, thal, num]
+header: null                    # null = the file has no header row (names come from `columns`)
+separator: ","
+na_values: ["?"]                # strings that mean "missing" in the raw file
+
+# Checks done when the file is loaded (see data/README.md). Use null to skip one.
+expected:
+  rows: 303
+  columns: 14
+  sha256: a74b7efa387bc9d108d7d0115d831fe9b414b29ae7124f331b622b4efa0427c8
+
+# Valid codes of the coded columns (from data/README.md). Missing values are ignored.
+allowed_values:
+  sex: [0, 1]
+  cp: [1, 2, 3, 4]
+  fbs: [0, 1]
+  restecg: [0, 1, 2]
+  exang: [0, 1]
+  slope: [1, 2, 3]
+  ca: [0, 1, 2, 3]
+  thal: [3, 6, 7]
+  num: [0, 1, 2, 3, 4]
+
+# --- Column roles -------------------------------------------------------------
 target: num
-drop_identifiers: [<<FILL: name, patient_id, ...>>]
-quasi_identifiers: [<<FILL: age, sex, zip_code, ...>>]
-sensitive: [<<FILL: diagnosis, ...>>]
-numeric: [<<FILL>>]
-categorical: [<<FILL>>]
-missing_strategy: <<FILL: drop | median | mode>>
-split: {train: 0.7, val: 0.15, test: 0.15}
-stratify: <<FILL: target column or null>>
+binarize_target:
+  enabled: true
+  threshold: 0                  # new column = 1 if target > threshold, else 0
+  new_name: num_bin             # 0 = no heart disease, 1 = heart disease (num 1-4)
+
+drop_identifiers: []            # direct identifiers (name, id...): Cleveland has none
+quasi_identifiers: [age, sex, trestbps, chol, fbs]
+sensitive: [num]
+# Predictor roles exclude both targets. The exported row_id is for traceability only.
+numeric: [age, trestbps, chol, thalach, oldpeak, ca]
+categorical: [sex, cp, fbs, restecg, exang, slope, thal]
+
+# How to fill missing values, per column: mode | median | mean | drop.
+# mode/median/mean are computed on the TRAIN split only (no leakage).
+missing_strategy:
+  ca: mode
+  thal: mode
+
+# --- Split --------------------------------------------------------------------
+split: {train: 0.70, val: 0.15, test: 0.15}
+stratify: num_bin               # column used to keep class proportions in every split
 seed: 42
+
+# --- EDA settings -------------------------------------------------------------
+eda:
+  iqr_factor: 1.5               # outlier if value < Q1 - f*IQR or > Q3 + f*IQR
+  k_values: [3, 5, 10]          # k levels to check in the pre-anonymization privacy analysis
+  figure_dpi: 150
+
+# --- Outputs (a sub-folder named `name` is created inside each one) -----------
+output:
+  processed_dir: data/processed
+  figures_dir: results/figures
+  tables_dir: results/tables
