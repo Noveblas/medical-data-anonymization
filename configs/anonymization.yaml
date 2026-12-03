@@ -1,7 +1,18 @@
-method: kmeans          # kmeans | kmedians | kmedoids | dbscan | kernel_kmeans
-min_group_size: [3, 5, 10]   # k of k-anonymity (values to test)
-n_clusters: null        # only if the method needs it
-scaling: standard       # standard | minmax
-max_iter: 300
+# Anonymization settings (phase 2).
+# Dataset-specific settings (QIs, column types, where train.csv is) are read from
+# the data config, so they are never repeated here.
+
+data_config: configs/data.yaml
+
+methods: [kmeans]             # implemented: kmeans. Planned: mdav, tabpfn, qwen_c, qwen_a, qwen_b
+min_group_size: [3, 5, 10]    # k of k-anonymity (one run per value)
 seed: 42
-output_dir: data/anonymized/
+
+# Parameters of each method (passed to its function).
+kmeans:
+  n_init: 10                  # k-means++ + Lloyd runs with different seeds; keep the lowest inertia
+  max_iter: 300               # Lloyd stops earlier if no record changes group
+  block_size: 2048            # rows per block when computing distances (limits memory)
+
+output_dir: data/anonymized   # files go to <output_dir>/<dataset name>/<method>_k<k>.csv
+experiments_log: results/experiments.csv

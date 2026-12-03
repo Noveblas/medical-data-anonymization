@@ -2,7 +2,7 @@
 
 Each function is registered as a terminal command in pyproject.toml
 ([project.scripts]). They only parse arguments and call the modules in
-src/anonml/, where the real logic lives. Implemented so far: anonml-eda.
+src/anonml/, where the real logic lives. Implemented so far: anonml-eda, anonml-anonymize.
 """
 from __future__ import annotations
 
@@ -42,9 +42,23 @@ def run_eda(argv=None) -> None:
 
 
 def run_anonymization(argv=None) -> None:
-    """Clustering-based anonymization."""
-    args = _parse("Anonymize the dataset.", "configs/anonymization.yaml", argv)
-    raise NotImplementedError("TODO: anonymization")
+    """Phase 2: anonymize the train split (K-means microaggregation for every k)."""
+    parser = argparse.ArgumentParser(description="Anonymize the train split.")
+    parser.add_argument("--config", type=Path, default=Path("configs/anonymization.yaml"),
+                        help="YAML file with the parameters of this stage")
+    parser.add_argument("--author", default="team",
+                        help="name written in the 'author' column of results/experiments.csv")
+    args = parser.parse_args(argv)
+
+    from anonml.anonymization.pipeline import run_anonymization as anonymization_pipeline
+    from anonml.config import load_config
+    from anonml.utils.logging import get_logger
+
+    logger = get_logger()
+    cfg = load_config(args.config)
+    logger.info("Config: %s (methods %s, k = %s)", args.config, cfg["methods"], cfg["min_group_size"])
+    anonymization_pipeline(cfg, logger=logger, author=args.author)
+    logger.info("Anonymization finished.")
 
 
 def run_attack(argv=None) -> None:
