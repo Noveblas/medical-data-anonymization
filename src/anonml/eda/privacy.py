@@ -1,10 +1,9 @@
-"""Privacy analysis BEFORE anonymization (re-identification risk of the raw data).
+"""Descriptive privacy analysis before anonymization.
 
-Idea: an attacker who knows the quasi-identifiers (QI) of a person looks for
-records with exactly those values. All records that share the same QI values
-form an *equivalence class*.
-  - class of size 1  -> the record is unique: the attacker finds the person.
-  - smallest class   -> the k of k-anonymity that the data already satisfies.
+An equivalence class groups records with the same quasi-identifier (QI) values.
+A class of size 1 is distinguishable within the table given exact QI values;
+this alone does not establish a real person's identity. The smallest class
+size gives the observed k for the chosen QIs. No attack is run here.
 """
 from __future__ import annotations
 
@@ -22,10 +21,10 @@ def record_class_size(df: pd.DataFrame, qi: list[str]) -> pd.Series:
 
 
 def privacy_summary(df: pd.DataFrame, qi: list[str], k_values: list[int]) -> dict:
-    """Main risk numbers for one set of quasi-identifiers.
+    """Class sizes and record percentages for one set of quasi-identifiers.
 
-    pct_below_k: % of records in classes smaller than k, i.e. the records that
-    break k-anonymity and that anonymization will have to protect.
+    pct_below_k: percentage of records in classes smaller than k.
+    These thresholds are nested: the same record can count toward several.
     """
     sizes = class_sizes(df, qi)
     per_record = record_class_size(df, qi)
@@ -44,11 +43,7 @@ def privacy_summary(df: pd.DataFrame, qi: list[str], k_values: list[int]) -> dic
 
 
 def privacy_by_qi_prefix(df: pd.DataFrame, qi: list[str], k_values: list[int]) -> pd.DataFrame:
-    """Risk when the attacker knows the first 1, 2, ..., n quasi-identifiers.
-
-    Shows how fast records become unique as more attributes are known.
-    The order is the one in the config.
-    """
+    """Summarize class sizes as QIs are added cumulatively in config order."""
     return pd.DataFrame([privacy_summary(df, qi[:i], k_values) for i in range(1, len(qi) + 1)])
 
 

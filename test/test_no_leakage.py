@@ -70,11 +70,13 @@ def test_pipeline_learns_fill_values_from_train_only(raw_df, tmp_outputs):
     for col in cfg["missing_strategy"]:
         assert saved["fill_values"][col] == train_raw[col].mode().sort_values().iloc[0]
 
-    for name, before in (("val", val_raw), ("test", test_raw)):
+    for name, before in (("train", train_raw), ("val", val_raw), ("test", test_raw)):
         after = result[name]
         assert after.index.tolist() == before.index.tolist()
         known = before.notna()
         assert (after[known] == before[known]).sum().sum() == known.sum().sum()
+        for col, allowed in cfg["allowed_values"].items():
+            assert after[col].isin(allowed).all()
 
     # The processed files keep the original row number to trace records.
     saved_train = pd.read_csv(_processed_dir(cfg) / "train.csv")

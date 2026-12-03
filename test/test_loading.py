@@ -27,6 +27,19 @@ def test_column_cannot_be_numeric_and_categorical(tiny_cfg):
         validate_data_config(tiny_cfg)
 
 
+@pytest.mark.parametrize("role", ["numeric", "categorical"])
+@pytest.mark.parametrize("derived", [False, True])
+def test_target_columns_cannot_be_predictors(tiny_cfg, role, derived):
+    tiny_cfg["columns"][-1] = tiny_cfg["target"] = "diagnosis"
+    tiny_cfg["sensitive"] = ["diagnosis"]
+    tiny_cfg["binarize_target"]["new_name"] = "has_disease"
+    target = tiny_cfg["binarize_target"]["new_name"] if derived else tiny_cfg["target"]
+    tiny_cfg[role].append(target)
+
+    with pytest.raises(ValueError, match=rf"'{role}'.*target.*{target}"):
+        validate_data_config(tiny_cfg)
+
+
 def test_every_feature_needs_a_type(tiny_cfg):
     tiny_cfg["numeric"] = ["age"]  # trestbps forgotten
     with pytest.raises(ValueError, match="without a type"):

@@ -64,6 +64,12 @@ def validate_data_config(cfg: dict) -> None:
 
     columns = set(cfg["columns"])
     target = cfg["target"]
+    target_bin = (cfg.get("binarize_target") or {}).get("new_name")
+    targets = {target, target_bin} - {None}
+    for role in ("numeric", "categorical"):
+        overlap = set(cfg[role]) & targets
+        if overlap:
+            raise ValueError(f"'{role}' cannot contain target columns: {sorted(overlap)}")
 
     # Every column named in a role must exist in the file.
     for role in ("quasi_identifiers", "sensitive", "numeric", "categorical", "drop_identifiers"):

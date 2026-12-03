@@ -1,17 +1,14 @@
 """Phase 1 pipeline: load -> validate -> clean -> split -> impute -> describe.
 
-Data flow (no step looks at val/test before the split):
+Data flow:
 
     raw file --load_raw--> raw --validate_raw--> (report)
         raw --clean--> data (full, still with missing values)
         data --split_data--> train / val / test
         train --fit_imputer--> fill values  (learned from train ONLY)
         each split --apply_imputer--> data/processed/<name>/{train,val,test}.csv
-        data --profiling / privacy / plots--> results/tables, results/figures
-
-The descriptive EDA uses the full cleaned data because it does not fit anything:
-it only counts and describes. The privacy analysis also uses the full data,
-since that is what would be released.
+        data --global profiling / pre-anonymization privacy--> tables and figures
+        train (before imputation) --diagnosis-related comparisons--> tables and figures
 """
 from __future__ import annotations
 
@@ -28,7 +25,6 @@ from anonml.data import (
     split_data,
     split_summary,
     validate_raw,
-    whole_number_columns,
 )
 from anonml.eda import plots, privacy, profiling
 from anonml.utils.io import ensure_dir, save_figure, save_json, save_table
@@ -39,7 +35,8 @@ def prepare_data(cfg: dict, logger: logging.Logger | None = None) -> dict:
     """Load, validate, clean, split and impute. Saves the processed splits.
 
     Returns a dict with the cleaned full data ('data'), the imputed splits
-    ('train', 'val', 'test'), the validation report and the fill values.
+    ('train', 'val', 'test'), the original training split ('train_before_imputation'),
+    the validation report and the fill values.
     """
     log = logger or logging.getLogger("anonml")
     validate_data_config(cfg)
@@ -52,27 +49,33 @@ def prepare_data(cfg: dict, logger: logging.Logger | None = None) -> dict:
     log.info("Missing values: %s (%d rows)", report["missing_per_column"], report["rows_with_missing"])
 
     data = clean(raw, cfg)
-    int_columns = whole_number_columns(data)
     train, val, test = split_data(data, cfg)
     log.info("Split (stratified by %s): train=%d, val=%d, test=%d",
              cfg.get("stratify"), len(train), len(val), len(test))
 
     fill_values = fit_imputer(train, cfg)  # <- train only
     log.info("Imputation values learned on train: %s", fill_values)
+    # Keep numeric dtypes as read instead of inferring integer casts from the splits.
     splits = {
-        name: apply_imputer(part, fill_values, cfg, int_columns)
+        name: apply_imputer(part, fill_values, cfg)
         for name, part in {"train": train, "val": val, "test": test}.items()
     }
 
     for name, part in splits.items():
-        # Keep the original row number (row_id) to trace records back to the raw file.
+        # row_id is for traceability, not a feature for future models.
         save_table(part.rename_axis("row_id"), processed_dir / f"{name}.csv", index=True)
     save_json(
-        {"fitted_on": "train", "fill_values": fill_values, "int_columns": int_columns},
+        {"fitted_on": "train", "fill_values": fill_values, "int_columns": []},
         processed_dir / "imputation.json",
     )
     log.info("Processed splits saved in %s", processed_dir)
-    return {"data": data, **splits, "report": report, "fill_values": fill_values}
+    return {
+        "data": data,
+        **splits,
+        "train_before_imputation": train,
+        "report": report,
+        "fill_values": fill_values,
+    }
 
 
 def run_eda(cfg: dict, logger: logging.Logger | None = None) -> dict:
@@ -83,6 +86,7 @@ def run_eda(cfg: dict, logger: logging.Logger | None = None) -> dict:
     log = logger or logging.getLogger("anonml")
     prepared = prepare_data(cfg, log)
     data = prepared["data"]
+    train = prepared["train_before_imputation"]
     dirs = output_dirs(cfg)
     tables_dir, figures_dir = ensure_dir(dirs["tables"]), ensure_dir(dirs["figures"])
 
@@ -96,7 +100,7 @@ def run_eda(cfg: dict, logger: logging.Logger | None = None) -> dict:
 
     # --- Tables ---------------------------------------------------------------
     splits = {name: prepared[name] for name in ("train", "val", "test")}
-    corr = profiling.correlation_matrix(data, cfg)
+    corr = profiling.correlation_matrix(train, cfg)
     by_qi = privacy.privacy_by_qi_prefix(data, qi, k_values)
     class_dist = privacy.class_size_distribution(data, qi)
     tables = {
@@ -106,7 +110,9 @@ def run_eda(cfg: dict, logger: logging.Logger | None = None) -> dict:
         "outliers_iqr": profiling.outliers_iqr(data, cfg["numeric"], factor),
         "outlier_records": profiling.outlier_records(data, cfg["numeric"], factor),
         "correlations_spearman": corr,
-        "target_rate_by_category": profiling.target_rate_by_category(data, cfg["categorical"], target_bin),
+        "target_rate_by_category": profiling.target_rate_by_category(
+            train, cfg["categorical"], target_bin
+        ),
         "split_summary": split_summary(splits, cfg.get("stratify")),
         "privacy_by_qi": by_qi,
         "class_size_distribution": class_dist,
@@ -119,9 +125,9 @@ def run_eda(cfg: dict, logger: logging.Logger | None = None) -> dict:
     # --- Figures --------------------------------------------------------------
     figures = {
         "target_distribution": plots.plot_target(data, target, target_bin),
-        "numeric_distributions": plots.plot_numeric_distributions(data, cfg["numeric"], target_bin),
-        "numeric_boxplots": plots.plot_numeric_boxplots(data, cfg["numeric"], target_bin),
-        "categorical_counts": plots.plot_categorical_counts(data, cfg["categorical"], target_bin),
+        "numeric_distributions": plots.plot_numeric_distributions(train, cfg["numeric"], target_bin),
+        "numeric_boxplots": plots.plot_numeric_boxplots(train, cfg["numeric"], target_bin),
+        "categorical_counts": plots.plot_categorical_counts(train, cfg["categorical"], target_bin),
         "correlations": plots.plot_correlations(corr),
         "privacy_by_qi": plots.plot_privacy_by_qi(by_qi, k_values),
         "class_sizes": plots.plot_class_sizes(class_dist, qi),
