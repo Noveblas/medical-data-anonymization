@@ -50,6 +50,17 @@ def load_train(data_cfg: dict) -> pd.DataFrame:
     return pd.read_csv(path)
 
 
+def run_paths(anon_cfg: dict, data_cfg: dict, run_name: str) -> dict[str, Path]:
+    """Where one run (e.g. 'kmeans_k3') is saved: anonymized table and group of every record.
+
+    Used by the pipeline to write the files and by the notebooks to read them back.
+    """
+    return {
+        "anonymized": resolve_path(anon_cfg["output_dir"]) / data_cfg["name"] / f"{run_name}.csv",
+        "groups": output_dirs(data_cfg)["tables"] / "anonymization" / f"{run_name}_groups.csv",
+    }
+
+
 def check_output(original: pd.DataFrame, anonymized: pd.DataFrame, qi: list[str],
                  k: int, observed_k: int) -> None:
     """Stop with a clear error if the anonymized table breaks one of our rules."""
@@ -120,9 +131,10 @@ def run_anonymization(
             check_output(train, anonymized, qi, k, metrics["observed_k"])
 
             run_name = f"{method}_k{k}"
-            save_table(anonymized, out_dir / f"{run_name}.csv")
+            paths = run_paths(anon_cfg, data_cfg, run_name)
+            save_table(anonymized, paths["anonymized"])
             groups = pd.DataFrame({"row_id": train["row_id"], "group": labels})
-            save_table(groups, tables_dir / "anonymization" / f"{run_name}_groups.csv")
+            save_table(groups, paths["groups"])
 
             row = {"method": method, "min_group_size": k, "seed": run_seed, **details, **metrics}
             summary.append(row)
