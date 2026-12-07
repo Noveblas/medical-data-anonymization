@@ -3,15 +3,15 @@
 Data flow (for each k in min_group_size):
 
     data/processed/<name>/train.csv
-        --kmeans_microaggregation--> anonymized train + group of every record
+        --method (METHODS[name])-->  anonymized train + group of every record
         --info_loss.summarize-->     metrics (IL, observed k, group sizes, ...)
         check: observed k >= k, same rows and row_id order, non-QI columns unchanged
-        save:  data/anonymized/<name>/kmeans_k<k>.csv
-               results/tables/<name>/anonymization/kmeans_k<k>_groups.csv
+        save:  data/anonymized/<name>/<method>_k<k>.csv
+               results/tables/<name>/anonymization/<method>_k<k>_groups.csv
                results/tables/<name>/anonymization_summary.csv  (one row per run)
                one row per run appended to results/experiments.csv
 
-Only methods implemented so far: kmeans.
+Methods implemented so far: kmeans, mdav.
 """
 from __future__ import annotations
 
@@ -25,11 +25,21 @@ import pandas as pd
 from anonml.anonymization.base import split_qi
 from anonml.anonymization.info_loss import summarize
 from anonml.anonymization.kmeans_microagg import kmeans_microaggregation
+from anonml.anonymization.mdav import mdav_microaggregation
 from anonml.config import load_config, output_dirs, resolve_path, validate_data_config
 from anonml.utils.io import ensure_dir, save_table
 from anonml.utils.seed import set_seed
 
-IMPLEMENTED_METHODS = {"kmeans"}
+# Method name in the config -> function. Every function has the signature
+# (df, qi, categorical, k, **params) -> (anonymized df, labels, details).
+METHODS = {
+    "kmeans": kmeans_microaggregation,
+    "mdav": mdav_microaggregation,
+}
+IMPLEMENTED_METHODS = set(METHODS)
+# Methods with randomness: only these receive the seed. MDAV is deterministic, so
+# its seed column is left empty instead of suggesting the seed changed anything.
+SEEDED_METHODS = {"kmeans"}
 
 
 def load_train(data_cfg: dict) -> pd.DataFrame:
@@ -100,11 +110,12 @@ def run_anonymization(
 
     summary = []
     for method in anon_cfg["methods"]:
-        params = anon_cfg.get(method) or {}
+        params = dict(anon_cfg.get(method) or {})
+        run_seed = seed if method in SEEDED_METHODS else None
+        if run_seed is not None:
+            params["seed"] = run_seed
         for k in anon_cfg["min_group_size"]:
-            anonymized, labels, details = kmeans_microaggregation(
-                train, qi, categorical, k, seed=seed, **params
-            )
+            anonymized, labels, details = METHODS[method](train, qi, categorical, k, **params)
             metrics = summarize(train, anonymized, labels, qi, categorical_qi, sensitive)
             check_output(train, anonymized, qi, k, metrics["observed_k"])
 
@@ -113,7 +124,7 @@ def run_anonymization(
             groups = pd.DataFrame({"row_id": train["row_id"], "group": labels})
             save_table(groups, tables_dir / "anonymization" / f"{run_name}_groups.csv")
 
-            row = {"method": method, "min_group_size": k, "seed": seed, **details, **metrics}
+            row = {"method": method, "min_group_size": k, "seed": run_seed, **details, **metrics}
             summary.append(row)
             log.info(
                 "%s: %d groups (sizes %d-%d), observed k = %d, IL = %.2f %%, "
@@ -128,7 +139,7 @@ def run_anonymization(
                 "author": author,
                 "method": method,
                 "min_group_size": k,
-                "seed": seed,
+                "seed": run_seed,
                 "info_loss": round(metrics["il_ratio"], 3),
                 "notes": (
                     f"IL = 100*SSE/SST on scaled QIs (%); observed_k={metrics['observed_k']}; "

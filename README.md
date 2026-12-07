@@ -48,16 +48,16 @@
 - **Run phase 1 (EDA):** `anonml-eda` (uses `configs/data.yaml`; another config: `anonml-eda --config path/to/file.yaml`).
 - **Run the tests:** `pytest`
 - **Notebook:** open `notebooks/01_eda.ipynb` in VS Code or Jupyter with the `anonml` kernel and run all cells.
-- **Run phase 2 (anonymization):** `anonml-anonymize --author <your name>` (after `anonml-eda`; uses `configs/anonymization.yaml`). Only K-means microaggregation is implemented so far, for every k in `min_group_size`. Each run appends one row to `results/experiments.csv`.
+- **Run phase 2 (anonymization):** `anonml-anonymize --author <your name>` (after `anonml-eda`; uses `configs/anonymization.yaml`). Implemented so far: K-means microaggregation and the MDAV baseline, each for every k in `min_group_size`. Each run appends one row to `results/experiments.csv`.
 - **Other stages:** `anonml-attack`, `anonml-utility`, `anonml-predict` and `anonml-all` exist but are not implemented yet.
 - **Outputs of `anonml-eda`** (not committed, regenerate them with the command):
   - `data/processed/cleveland/` — `train.csv`, `val.csv`, `test.csv` (imputed) and `imputation.json`.
   - `results/tables/cleveland/` — profile, outliers, correlations, split summary, privacy metrics (CSV) and the validation report.
   - `results/figures/cleveland/` — distributions, box plots, categorical counts, correlations, privacy metrics (PNG).
 - **Outputs of `anonml-anonymize`** (not committed):
-  - `data/anonymized/cleveland/kmeans_k<k>.csv` — anonymized train split (same rows, `row_id` and columns; only the quasi-identifiers change).
+  - `data/anonymized/cleveland/<method>_k<k>.csv` (`kmeans`, `mdav`) — anonymized train split (same rows, `row_id` and columns; only the quasi-identifiers change).
   - `results/tables/cleveland/anonymization_summary.csv` — one row per run: information loss, observed k, group sizes, changed `sex`/`fbs`, homogeneity of `num`.
-  - `results/tables/cleveland/anonymization/kmeans_k<k>_groups.csv` — group of every record.
+  - `results/tables/cleveland/anonymization/<method>_k<k>_groups.csv` — group of every record.
 
 ## Team and contributions
 

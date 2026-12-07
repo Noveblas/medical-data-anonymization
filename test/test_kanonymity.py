@@ -181,7 +181,7 @@ def test_pipeline_on_real_train_split(raw_df, tmp_outputs, tmp_path):
     log = tmp_path / "experiments.csv"
     log.write_text("id,date,author,method,min_group_size,seed,info_loss,notes\n", encoding="utf-8")
     anon_cfg = {
-        "methods": ["kmeans"],
+        "methods": ["kmeans", "mdav"],
         "min_group_size": [3, 5, 10],
         "seed": 42,
         "kmeans": {"n_init": 2, "max_iter": 300, "block_size": 2048},
@@ -190,9 +190,14 @@ def test_pipeline_on_real_train_split(raw_df, tmp_outputs, tmp_path):
     }
     summary = run_anonymization(anon_cfg, data_cfg=tmp_outputs)
     assert (summary["observed_k"] >= summary["min_group_size"]).all()
-    # Larger groups -> more information lost.
-    assert summary["il_ratio"].is_monotonic_increasing
-    for k in (3, 5, 10):
-        out = pd.read_csv(tmp_path / "anonymized" / "cleveland" / f"kmeans_k{k}.csv")
-        assert len(out) == 212
-    assert len(pd.read_csv(log)) == 3
+    # Larger groups -> more information lost (checked within each method).
+    for _, runs in summary.groupby("method"):
+        assert runs["il_ratio"].is_monotonic_increasing
+    for method in ("kmeans", "mdav"):
+        for k in (3, 5, 10):
+            out = pd.read_csv(tmp_path / "anonymized" / "cleveland" / f"{method}_k{k}.csv")
+            assert len(out) == 212
+    log_table = pd.read_csv(log)
+    assert len(log_table) == 6
+    # MDAV is deterministic: its seed is left empty in the log.
+    assert log_table.loc[log_table["method"] == "mdav", "seed"].isna().all()

@@ -42,7 +42,7 @@ def run_eda(argv=None) -> None:
 
 
 def run_anonymization(argv=None) -> None:
-    """Phase 2: anonymize the train split (K-means microaggregation for every k)."""
+    """Phase 2: anonymize the train split (every method in the config, for every k)."""
     parser = argparse.ArgumentParser(description="Anonymize the train split.")
     parser.add_argument("--config", type=Path, default=Path("configs/anonymization.yaml"),
                         help="YAML file with the parameters of this stage")

@@ -4,7 +4,7 @@
 
 data_config: configs/data.yaml
 
-methods: [kmeans]             # implemented: kmeans. Planned: mdav, tabpfn, qwen_c, qwen_a, qwen_b
+methods: [kmeans, mdav]       # implemented: kmeans, mdav. Planned: tabpfn, qwen_c, qwen_a, qwen_b
 min_group_size: [3, 5, 10]    # k of k-anonymity (one run per value)
 seed: 42
 
@@ -13,6 +13,8 @@ kmeans:
   n_init: 10                  # k-means++ + Lloyd runs with different seeds; keep the lowest inertia
   max_iter: 300               # Lloyd stops earlier if no record changes group
   block_size: 2048            # rows per block when computing distances (limits memory)
+
+# mdav: no parameters (deterministic, no seed; group sizes are always k..2k-1).
 
 output_dir: data/anonymized   # files go to <output_dir>/<dataset name>/<method>_k<k>.csv
 experiments_log: results/experiments.csv
