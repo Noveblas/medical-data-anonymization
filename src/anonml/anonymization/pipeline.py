@@ -1,9 +1,12 @@
-"""Phase 2 pipeline: anonymize the train split for every method and every k.
+"""Phase 2 pipeline: anonymize the train split with every method in the config.
 
-Data flow (for each k in min_group_size):
+Two kinds of methods:
+
+1. Microaggregation (kmeans, mdav), level "basic": one run for each k in
+   min_group_size.
 
     data/processed/<name>/train.csv
-        --method (METHODS[name])-->  anonymized train + group of every record
+        --method (MICROAGGREGATION_METHODS[name])-->  anonymized train + group of every record
         --info_loss.summarize-->     metrics (IL, observed k, group sizes, ...)
         check: observed k >= k, same rows and row_id order, non-QI columns unchanged
         save:  data/anonymized/<name>/<method>_k<k>.csv
@@ -11,7 +14,18 @@ Data flow (for each k in min_group_size):
                results/tables/<name>/anonymization_summary.csv  (one row per run)
                one row per run appended to results/experiments.csv
 
-Methods implemented so far: kmeans, mdav.
+2. Synthetic generators (tabpfn), level "medium": ONE run each (k does not apply).
+
+    data/processed/<name>/train.csv
+        --synthetic.generate_valid_rows(SYNTHETIC_METHODS[name])-->  new records
+        --synthetic.add_num_bin / privacy_metrics-->  num_bin, exact copies, DCR
+        save:  data/anonymized/<name>/<method>.csv  (14 columns + num_bin, no row_id)
+               results/tables/<name>/synthetic_summary.csv  (one row per method)
+               one row appended to results/experiments.csv
+
+The two summary tables are separate because their columns differ (groups and IL
+against generated/discarded rows and DCR). Running a subset of methods (--methods)
+only replaces the rows of those methods in the summary tables.
 """
 from __future__ import annotations
 
@@ -22,6 +36,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from anonml.anonymization import synthetic
 from anonml.anonymization.base import split_qi
 from anonml.anonymization.info_loss import summarize
 from anonml.anonymization.kmeans_microagg import kmeans_microaggregation
@@ -30,16 +45,23 @@ from anonml.config import load_config, output_dirs, resolve_path, validate_data_
 from anonml.utils.io import ensure_dir, save_table
 from anonml.utils.seed import set_seed
 
-# Method name in the config -> function. Every function has the signature
-# (df, qi, categorical, k, **params) -> (anonymized df, labels, details).
-METHODS = {
+# Method name in the config -> function.
+# Microaggregation: (df, qi, categorical, k, **params) -> (anonymized df, labels, details).
+MICROAGGREGATION_METHODS = {
     "kmeans": kmeans_microaggregation,
     "mdav": mdav_microaggregation,
 }
-IMPLEMENTED_METHODS = set(METHODS)
+# Synthetic generators: (train, data_cfg, n_samples, seed, **params) -> new rows
+# (14 original columns, real codes). The Qwen variants will be added here.
+SYNTHETIC_METHODS = {
+    "tabpfn": synthetic.tabpfn_generate,
+}
+IMPLEMENTED_METHODS = set(MICROAGGREGATION_METHODS) | set(SYNTHETIC_METHODS)
 # Methods with randomness: only these receive the seed. MDAV is deterministic, so
 # its seed column is left empty instead of suggesting the seed changed anything.
-SEEDED_METHODS = {"kmeans"}
+SEEDED_METHODS = {"kmeans", "tabpfn"}
+# Level of each method (column 'level' of results/experiments.csv).
+LEVELS = {"kmeans": "basic", "mdav": "basic", "tabpfn": "medium"}
 
 
 def load_train(data_cfg: dict) -> pd.DataFrame:
@@ -91,13 +113,32 @@ def log_experiment(path: Path, values: dict) -> None:
         csv.DictWriter(f, fieldnames=header, extrasaction="ignore").writerow(row)
 
 
+def update_summary(path: Path, new_rows: pd.DataFrame) -> pd.DataFrame:
+    """Write a summary table, replacing only the rows of the methods in new_rows.
+
+    So running one method (anonml-anonymize --methods tabpfn) keeps the rows of the
+    other methods from earlier runs. Returns the full table.
+    """
+    if path.exists():
+        old = pd.read_csv(path)
+        old = old[~old["method"].isin(new_rows["method"])]
+        if not old.empty:
+            new_rows = pd.concat([old, new_rows], ignore_index=True)
+    save_table(new_rows, path)
+    return new_rows
+
+
 def run_anonymization(
     anon_cfg: dict,
     data_cfg: dict | None = None,
     logger: logging.Logger | None = None,
     author: str = "team",
 ) -> pd.DataFrame:
-    """Run every method in anon_cfg['methods'] for every k. Returns the summary table."""
+    """Run every method in anon_cfg['methods']: microaggregation once per k, synthetic once.
+
+    Returns the summary table of the microaggregation runs of this call (empty if only
+    synthetic methods were run); the synthetic results are in synthetic_summary.csv.
+    """
     log = logger or logging.getLogger("anonml")
     data_cfg = data_cfg or load_config(anon_cfg["data_config"])
     validate_data_config(data_cfg)
@@ -117,16 +158,23 @@ def run_anonymization(
     train = load_train(data_cfg)
     out_dir = ensure_dir(resolve_path(anon_cfg["output_dir"]) / name)
     tables_dir = ensure_dir(output_dirs(data_cfg)["tables"])
+    experiments_log = resolve_path(anon_cfg["experiments_log"])
     log.info("Train split: %d records. QIs: %s (mode for %s)", len(train), qi, categorical_qi)
 
-    summary = []
+    summary, synthetic_summary = [], []
     for method in anon_cfg["methods"]:
         params = dict(anon_cfg.get(method) or {})
         run_seed = seed if method in SEEDED_METHODS else None
+        if method in SYNTHETIC_METHODS:
+            row = run_synthetic(method, params, run_seed, train, anon_cfg, data_cfg,
+                                experiments_log, author, log)
+            synthetic_summary.append(row)
+            continue
         if run_seed is not None:
             params["seed"] = run_seed
         for k in anon_cfg["min_group_size"]:
-            anonymized, labels, details = METHODS[method](train, qi, categorical, k, **params)
+            anonymized, labels, details = MICROAGGREGATION_METHODS[method](
+                train, qi, categorical, k, **params)
             metrics = summarize(train, anonymized, labels, qi, categorical_qi, sensitive)
             check_output(train, anonymized, qi, k, metrics["observed_k"])
 
@@ -146,9 +194,10 @@ def run_anonymization(
                 {c: metrics[f"changed_{c}"] for c in categorical_qi},
                 sensitive, metrics[f"{sensitive}_pct_groups_homogeneous"],
             )
-            log_experiment(resolve_path(anon_cfg["experiments_log"]), {
+            log_experiment(experiments_log, {
                 "date": date.today().isoformat(),
                 "author": author,
+                "level": LEVELS[method],
                 "method": method,
                 "min_group_size": k,
                 "seed": run_seed,
@@ -160,6 +209,55 @@ def run_anonymization(
             })
 
     summary = pd.DataFrame(summary)
-    save_table(summary, tables_dir / "anonymization_summary.csv")
-    log.info("Anonymized files in %s; summary in %s", out_dir, tables_dir)
+    if not summary.empty:
+        update_summary(tables_dir / "anonymization_summary.csv", summary)
+    if synthetic_summary:
+        update_summary(tables_dir / "synthetic_summary.csv", pd.DataFrame(synthetic_summary))
+    log.info("Anonymized files in %s; summaries in %s", out_dir, tables_dir)
     return summary
+
+
+def run_synthetic(
+    method: str, params: dict, seed: int, train: pd.DataFrame, anon_cfg: dict,
+    data_cfg: dict, experiments_log: Path, author: str, log: logging.Logger,
+) -> dict:
+    """One run of a synthetic generator: generate, check, save and log. Returns its summary row.
+
+    params come from the method's section of the config: n_samples is the number of
+    rows to release; the rest (e.g. t, n_permutations) is passed to the generator.
+    """
+    params = dict(params)
+    n_samples = params.pop("n_samples")
+    rows, stats = synthetic.generate_valid_rows(
+        SYNTHETIC_METHODS[method], train, data_cfg, n_samples, seed, logger=log, **params)
+    rows = synthetic.add_num_bin(rows, data_cfg)
+    privacy = synthetic.privacy_metrics(rows, train, data_cfg)
+
+    path = run_paths(anon_cfg, data_cfg, method)["anonymized"]      # <method>.csv, no k
+    save_table(rows, path)
+
+    settings = "; ".join(f"{key}={value}" for key, value in params.items())
+    log.info(
+        "%s: %d valid rows (%d generated, %d discarded, %d attempts) in %.0f s; "
+        "exact copies = %d; DCR mean = %.3f (train-train reference %.3f)",
+        method, stats["n_valid"], stats["n_generated"], stats["n_discarded"],
+        stats["attempts"], stats["seconds"], privacy["exact_copies"],
+        privacy["dcr_mean"], privacy["ref_dcr_mean"],
+    )
+    log_experiment(experiments_log, {
+        "date": date.today().isoformat(),
+        "author": author,
+        "level": LEVELS[method],
+        "method": method,
+        "seed": seed,
+        "dcr": round(privacy["dcr_mean"], 3),
+        "exact_copies": privacy["exact_copies"],
+        "notes": (
+            f"DCR = mean distance to closest train record, 14 columns scaled with train; "
+            f"train-train reference DCR={privacy['ref_dcr_mean']:.3f}; "
+            f"rows={stats['n_valid']}; generated={stats['n_generated']}; "
+            f"discarded={stats['n_discarded']}; attempts={stats['attempts']}; "
+            f"time={stats['seconds']:.0f} s; {settings}; output={path.name}"
+        ),
+    })
+    return {"method": method, "seed": seed, **params, **stats, **privacy}

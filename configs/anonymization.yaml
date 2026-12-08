@@ -17,15 +17,17 @@ kmeans:
 # mdav: no parameters (deterministic, no seed; group sizes are always k..2k-1).
 
 output_dir: data/anonymized   # files go to <output_dir>/<dataset name>/<method>_k<k>.csv
+                              # (synthetic generators: <method>.csv, they have no k)
 experiments_log: results/experiments.csv
 
-# Pretrained generators (medium and high levels). Read by synthetic.py (not written yet).
-# Starting points, not tested: adjust them after the feasibility test.
+# Pretrained generators (medium and high levels), see src/anonml/anonymization/synthetic.py.
+# They run once (min_group_size does not apply). n_samples = rows released; the other
+# keys are passed to the generator.
 tabpfn:
   n_samples: 212              # same size as the train split
   t: 1.0                      # sampling temperature (lower = less random)
   n_permutations: 3           # feature orders averaged when generating
-qwen:
+qwen:                         # not implemented yet (starting points, not tested)
   model: Qwen/Qwen3-1.7B      # Apache 2.0, not gated on Hugging Face
   enable_thinking: false      # thinking mode off: the model must output rows, not reasoning
   n_samples: 212

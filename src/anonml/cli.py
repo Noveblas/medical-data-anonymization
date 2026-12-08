@@ -48,6 +48,9 @@ def run_anonymization(argv=None) -> None:
                         help="YAML file with the parameters of this stage")
     parser.add_argument("--author", default="team",
                         help="name written in the 'author' column of results/experiments.csv")
+    parser.add_argument("--methods", nargs="+", default=None,
+                        help="run only these methods (e.g. --methods tabpfn) instead of "
+                             "the 'methods' list of the config")
     args = parser.parse_args(argv)
 
     from anonml.anonymization.pipeline import run_anonymization as anonymization_pipeline
@@ -56,6 +59,8 @@ def run_anonymization(argv=None) -> None:
 
     logger = get_logger()
     cfg = load_config(args.config)
+    if args.methods:
+        cfg["methods"] = args.methods      # only for this run; the YAML is not changed
     logger.info("Config: %s (methods %s, k = %s)", args.config, cfg["methods"], cfg["min_group_size"])
     anonymization_pipeline(cfg, logger=logger, author=args.author)
     logger.info("Anonymization finished.")
