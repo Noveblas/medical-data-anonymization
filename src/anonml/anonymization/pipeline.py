@@ -14,13 +14,15 @@ Two kinds of methods:
                results/tables/<name>/anonymization_summary.csv  (one row per run)
                one row per run appended to results/experiments.csv
 
-2. Synthetic generators (tabpfn), level "medium": ONE run each (k does not apply).
+2. Synthetic generators, ONE run each (k does not apply): tabpfn (level "medium") and
+   qwen_c, qwen_a, qwen_b (level "high", three variants of Qwen3-1.7B).
 
     data/processed/<name>/train.csv
         --synthetic.generate_valid_rows(SYNTHETIC_METHODS[name])-->  new records
         --synthetic.add_num_bin / privacy_metrics-->  num_bin, exact copies, DCR
         save:  data/anonymized/<name>/<method>.csv  (14 columns + num_bin, no row_id)
                results/tables/<name>/synthetic_summary.csv  (one row per method)
+               results/tables/<name>/qwen_lora_loss.csv     (qwen_b, when LoRA is trained)
                one row appended to results/experiments.csv
 
 The two summary tables are separate because their columns differ (groups and IL
@@ -30,8 +32,10 @@ only replaces the rows of those methods in the summary tables.
 from __future__ import annotations
 
 import csv
+import json
 import logging
 from datetime import date
+from functools import partial
 from pathlib import Path
 
 import pandas as pd
@@ -52,16 +56,22 @@ MICROAGGREGATION_METHODS = {
     "mdav": mdav_microaggregation,
 }
 # Synthetic generators: (train, data_cfg, n_samples, seed, **params) -> new rows
-# (14 original columns, real codes). The Qwen variants will be added here.
+# (14 original columns, real codes). partial fixes the Qwen variant of each method.
 SYNTHETIC_METHODS = {
     "tabpfn": synthetic.tabpfn_generate,
+    "qwen_c": partial(synthetic.qwen_generate, variant="c"),
+    "qwen_a": partial(synthetic.qwen_generate, variant="a"),
+    "qwen_b": partial(synthetic.qwen_generate, variant="b"),
 }
 IMPLEMENTED_METHODS = set(MICROAGGREGATION_METHODS) | set(SYNTHETIC_METHODS)
 # Methods with randomness: only these receive the seed. MDAV is deterministic, so
 # its seed column is left empty instead of suggesting the seed changed anything.
-SEEDED_METHODS = {"kmeans", "tabpfn"}
+SEEDED_METHODS = {"kmeans", "tabpfn", "qwen_c", "qwen_a", "qwen_b"}
 # Level of each method (column 'level' of results/experiments.csv).
-LEVELS = {"kmeans": "basic", "mdav": "basic", "tabpfn": "medium"}
+LEVELS = {"kmeans": "basic", "mdav": "basic", "tabpfn": "medium",
+          "qwen_c": "high", "qwen_a": "high", "qwen_b": "high"}
+# Variant of each method (column 'variant'); empty for methods without variants.
+VARIANTS = {"qwen_c": "c", "qwen_a": "a", "qwen_b": "b"}
 
 
 def load_train(data_cfg: dict) -> pd.DataFrame:
@@ -111,6 +121,18 @@ def log_experiment(path: Path, values: dict) -> None:
         if text and not text.endswith("\n"):
             f.write("\n")                        # the header line may have no line break
         csv.DictWriter(f, fieldnames=header, extrasaction="ignore").writerow(row)
+
+
+def method_params(anon_cfg: dict, method: str) -> dict:
+    """Parameters of a method, from its section of the config.
+
+    A method named <family>_<variant> (qwen_c, qwen_a, qwen_b) first takes the keys of
+    the <family> section (qwen) and then those of its own section, which override them.
+    """
+    family = method.split("_")[0]
+    params = dict(anon_cfg.get(family) or {}) if family != method else {}
+    params.update(anon_cfg.get(method) or {})
+    return params
 
 
 def update_summary(path: Path, new_rows: pd.DataFrame) -> pd.DataFrame:
@@ -163,7 +185,7 @@ def run_anonymization(
 
     summary, synthetic_summary = [], []
     for method in anon_cfg["methods"]:
-        params = dict(anon_cfg.get(method) or {})
+        params = method_params(anon_cfg, method)
         run_seed = seed if method in SEEDED_METHODS else None
         if method in SYNTHETIC_METHODS:
             row = run_synthetic(method, params, run_seed, train, anon_cfg, data_cfg,
@@ -223,8 +245,12 @@ def run_synthetic(
 ) -> dict:
     """One run of a synthetic generator: generate, check, save and log. Returns its summary row.
 
-    params come from the method's section of the config: n_samples is the number of
-    rows to release; the rest (e.g. t, n_permutations) is passed to the generator.
+    params come from method_params: n_samples is the number of rows to release; the rest
+    (e.g. t, n_permutations) is passed to the generator.
+
+    Besides the privacy metrics: duplicated_rows = released rows equal to another released
+    row (counted, not removed); for qwen_a, example_copies = released rows equal to one of
+    the example rows shown in its prompt.
     """
     params = dict(params)
     n_samples = params.pop("n_samples")
@@ -232,11 +258,23 @@ def run_synthetic(
         SYNTHETIC_METHODS[method], train, data_cfg, n_samples, seed, logger=log, **params)
     rows = synthetic.add_num_bin(rows, data_cfg)
     privacy = synthetic.privacy_metrics(rows, train, data_cfg)
+    columns = synthetic.generated_columns(data_cfg)
+    privacy["duplicated_rows"] = int(rows[columns].duplicated().sum())
+    if "n_example_rows" in params:
+        examples, _ = synthetic.select_example_rows(train, params["n_example_rows"],
+                                                    params["example_seed"])
+        privacy["example_copies"] = synthetic.exact_copies(rows, examples, data_cfg)
 
     path = run_paths(anon_cfg, data_cfg, method)["anonymized"]      # <method>.csv, no k
     save_table(rows, path)
 
-    settings = "; ".join(f"{key}={value}" for key, value in params.items())
+    # dicts (the LoRA settings) as JSON, so the note stays on one line
+    settings = "; ".join(f"{key}={json.dumps(value) if isinstance(value, dict) else value}"
+                         for key, value in params.items())
+    extra = "".join(f"{key}={privacy[key]}; " for key in ("duplicated_rows", "example_copies")
+                    if key in privacy)
+    extra += "".join(f"{key}={stats[key]}; " for key in ("unparsed_lines", "llm_calls")
+                     if key in stats)
     log.info(
         "%s: %d valid rows (%d generated, %d discarded, %d attempts) in %.0f s; "
         "exact copies = %d; DCR mean = %.3f (train-train reference %.3f)",
@@ -249,6 +287,7 @@ def run_synthetic(
         "author": author,
         "level": LEVELS[method],
         "method": method,
+        "variant": VARIANTS.get(method, ""),
         "seed": seed,
         "dcr": round(privacy["dcr_mean"], 3),
         "exact_copies": privacy["exact_copies"],
@@ -257,7 +296,8 @@ def run_synthetic(
             f"train-train reference DCR={privacy['ref_dcr_mean']:.3f}; "
             f"rows={stats['n_valid']}; generated={stats['n_generated']}; "
             f"discarded={stats['n_discarded']}; attempts={stats['attempts']}; "
-            f"time={stats['seconds']:.0f} s; {settings}; output={path.name}"
+            f"time={stats['seconds']:.0f} s; {extra}{settings}; output={path.name}"
         ),
     })
-    return {"method": method, "seed": seed, **params, **stats, **privacy}
+    return {"method": method, "variant": VARIANTS.get(method, ""), "seed": seed,
+            **params, **stats, **privacy}

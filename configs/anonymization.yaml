@@ -4,9 +4,11 @@
 
 data_config: configs/data.yaml
 
-methods: [kmeans, mdav, tabpfn]   # implemented: kmeans, mdav, tabpfn. Planned: qwen_c, qwen_a, qwen_b
-                              # tabpfn runs once (no k): about 20 s on an RTX 5070 once the
-                              # weights are downloaded; needs TABPFN_TOKEN and a GPU (see README)
+methods: [kmeans, mdav, tabpfn, qwen_c, qwen_a, qwen_b]
+# Synthetic methods run once (no k) and need a GPU (see README). Times on an RTX 5070 with the
+# weights already downloaded: tabpfn 20 s (needs TABPFN_TOKEN); qwen_c, qwen_a and qwen_b about
+# 10 min each; LoRA training of qwen_b under 1 min (only the first time).
+# Without a GPU, or to avoid the 30 minutes, use: anonml-anonymize --methods kmeans mdav
 min_group_size: [3, 5, 10]    # k of k-anonymity (one run per value)
 seed: 42
 
@@ -29,9 +31,30 @@ tabpfn:
   n_samples: 212              # same size as the train split
   t: 1.0                      # sampling temperature (lower = less random)
   n_permutations: 3           # feature orders averaged when generating
-qwen:                         # not implemented yet (starting points, not tested)
-  model: Qwen/Qwen3-1.7B      # Apache 2.0, not gated on Hugging Face
+# Qwen3 (high level). The `qwen` section is shared by qwen_c, qwen_a and qwen_b; the
+# section of each method adds keys or overrides them (pipeline.method_params).
+qwen:
+  model: Qwen/Qwen3-1.7B      # Apache 2.0, not gated; downloaded to the Hugging Face cache
   enable_thinking: false      # thinking mode off: the model must output rows, not reasoning
-  n_samples: 212
-  n_example_rows: 10          # variant (a): fixed real train rows chosen with the seed above
-  lora: {r: 16, alpha: 32, dropout: 0.05, epochs: 3, lr: 0.0002}   # variant (b)
+  allow_cpu: false            # true = run without a GPU (hours; only for debugging)
+  n_samples: 212              # same size as the train split
+  rows_per_call: 5            # rows asked for in each call (b: 5 independent answers)
+  temperature: 0.7            # sampling settings of the feasibility test
+  top_p: 0.8
+  top_k: 20
+  max_new_tokens: 500
+qwen_c: {}                    # (c) column descriptions only, no real row in the prompt
+qwen_a:                       # (a) descriptions + real example rows
+  n_example_rows: 10
+  example_seed: 42            # fixed (not seed + attempt): every retry shows the same rows
+qwen_b:                       # (b) LoRA fine-tuned on train, short prompt, no real row
+  adapter_dir: models/qwen3_lora   # not committed; reused while metadata.json matches
+  lora:
+    r: 16                     # rank of the LoRA matrices
+    alpha: 32                 # scale of the LoRA update (alpha / r = 2)
+    dropout: 0.05
+    epochs: 3                 # fixed, no early stopping
+    lr: 0.0002                # AdamW learning rate
+    batch_size: 4
+    max_length: 192           # tokens per text (a training text has 88-91: never cut)
+    seed: 42                  # fixed: column orders, patient order and LoRA initialisation
