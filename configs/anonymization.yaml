@@ -4,7 +4,9 @@
 
 data_config: configs/data.yaml
 
-methods: [kmeans, mdav]       # implemented: kmeans, mdav. Planned: tabpfn, qwen_c, qwen_a, qwen_b
+methods: [kmeans, mdav, tabpfn]   # implemented: kmeans, mdav, tabpfn. Planned: qwen_c, qwen_a, qwen_b
+                              # tabpfn runs once (no k): about 20 s on an RTX 5070 once the
+                              # weights are downloaded; needs TABPFN_TOKEN and a GPU (see README)
 min_group_size: [3, 5, 10]    # k of k-anonymity (one run per value)
 seed: 42
 

@@ -1,5 +1,7 @@
 """Figures of the anonymization notebook. Each function builds one figure and returns it.
 
+Microaggregation runs (groups, IL) and synthetic data (distributions, DCR).
+
 Same style and fixed colours as the EDA figures (anonml.eda.plots): one colour per
 method, always in the same order.
 """
@@ -95,5 +97,86 @@ def plot_group_size_distribution(panels: list[tuple[str, np.ndarray, int]], n_co
             ax.grid(axis="x", visible=False)
             ax.xaxis.set_major_locator(MaxNLocator(integer=True))     # sizes and counts are integers
             ax.yaxis.set_major_locator(MaxNLocator(integer=True))
+        fig.tight_layout()
+    return fig
+
+
+# --- Synthetic data (TabPFN, later Qwen) ---------------------------------------------
+
+def _grid(n_panels: int, n_cols: int, panel_size: tuple[float, float]):
+    """Figure with n_panels axes in rows of n_cols; the unused axes are hidden."""
+    n_rows = int(np.ceil(n_panels / n_cols))
+    fig, axes = plt.subplots(n_rows, n_cols, squeeze=False,
+                             figsize=(panel_size[0] * n_cols, panel_size[1] * n_rows))
+    axes = axes.ravel()
+    for ax in axes[n_panels:]:
+        ax.set_visible(False)
+    return fig, axes[:n_panels]
+
+
+def plot_numeric_distributions(train: pd.DataFrame, synthetic: pd.DataFrame,
+                               columns: list[str], label: str = "synthetic", n_cols: int = 3):
+    """Histogram of every numeric column: train against synthetic, on the same bins.
+
+    Bars show the share of records (density), so tables of different sizes compare.
+    The bins cover both tables, so values outside the train range are visible.
+    """
+    with plt.rc_context(STYLE):
+        fig, axes = _grid(len(columns), n_cols, (4, 2.8))
+        for ax, col in zip(axes, columns):
+            values = pd.concat([train[col], synthetic[col]])
+            bins = np.histogram_bin_edges(values, bins=20)
+            ax.hist(train[col], bins=bins, density=True, color=SERIES_COLORS[0],
+                    alpha=0.55, label="train")
+            ax.hist(synthetic[col], bins=bins, density=True, histtype="step",
+                    color=SERIES_COLORS[1], linewidth=2, label=label)
+            ax.set(title=col, ylabel="density")
+            ax.grid(axis="x", visible=False)
+        axes[0].legend()
+        fig.tight_layout()
+    return fig
+
+
+def plot_categorical_distributions(train: pd.DataFrame, synthetic: pd.DataFrame,
+                                   columns: list[str], label: str = "synthetic",
+                                   n_cols: int = 4):
+    """% of records with each code, train and synthetic side by side, one panel per column."""
+    with plt.rc_context(STYLE):
+        fig, axes = _grid(len(columns), n_cols, (3.2, 2.6))
+        for ax, col in zip(axes, columns):
+            train_pct = 100 * train[col].value_counts(normalize=True)
+            synth_pct = 100 * synthetic[col].value_counts(normalize=True)
+            codes = sorted(set(train_pct.index) | set(synth_pct.index))
+            x = np.arange(len(codes))
+            ax.bar(x - 0.2, [train_pct.get(c, 0) for c in codes], width=0.38,
+                   color=SERIES_COLORS[0], label="train")
+            ax.bar(x + 0.2, [synth_pct.get(c, 0) for c in codes], width=0.38,
+                   color=SERIES_COLORS[1], label=label)
+            ax.set_xticks(x, [f"{c:g}" for c in codes])
+            ax.set(title=col, ylabel="% of records")
+            ax.grid(axis="x", visible=False)
+        axes[0].legend()
+        fig.tight_layout()
+    return fig
+
+
+def plot_dcr(synthetic_dcr: np.ndarray, reference_dcr: np.ndarray, label: str = "synthetic"):
+    """Distance to the closest train record: synthetic rows against the train-train reference.
+
+    Same bins for both; dashed lines mark the medians. DCR = 0 is an exact copy.
+    """
+    with plt.rc_context(STYLE):
+        fig, ax = plt.subplots(figsize=(7, 3.4))
+        bins = np.histogram_bin_edges(np.concatenate([synthetic_dcr, reference_dcr]), bins=30)
+        ax.hist(reference_dcr, bins=bins, density=True, color=SERIES_COLORS[0], alpha=0.55,
+                label="train → closest other train record")
+        ax.hist(synthetic_dcr, bins=bins, density=True, histtype="step",
+                color=SERIES_COLORS[1], linewidth=2, label=f"{label} → closest train record")
+        for d, color in ((reference_dcr, SERIES_COLORS[0]), (synthetic_dcr, SERIES_COLORS[1])):
+            ax.axvline(np.median(d), color=color, linestyle="--", linewidth=1)
+        ax.set(title="Distance to closest record (14 columns scaled with train)",
+               xlabel="Euclidean distance (scaled units)", ylabel="density")
+        ax.grid(axis="x", visible=False)
+        ax.legend()
         fig.tight_layout()
     return fig
