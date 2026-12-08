@@ -12,7 +12,7 @@
 ## Pipeline
 
 1. **EDA** — validate the raw file, clean and split the data, and fill missing values with train statistics. Use the full cleaned data for global quality checks and descriptive privacy metrics before anonymization; use only train for correlations and comparisons by diagnosis. Both views use data before imputation. Command: `anonml-eda`.
-2. **Anonymization** — clustering-based microaggregation (K-means as base method, plus <<FILL: variants you keep>>).
+2. **Anonymization** — clustering-based microaggregation (K-means as base method, plus <<FILL: variants you keep>>) and synthetic data from a pretrained tabular model (TabPFN).
 3. **Attack** — estimate re-identification / attribute-inference risk on the anonymized data.
 4. **Utility** — measure information loss and the effect on a downstream task.
 5. **Prediction** — <<FILL: target variable and models used to measure utility>>.
@@ -30,12 +30,12 @@
 - `results/` — `experiments.csv` (committed); `figures/` and `tables/` are generated locally and not committed.
 - `test/` — `pytest` tests (loading, cleaning, no leakage, EDA).
 - `docs/` — problem statement and decisions log.
-- `notebooks/` — `01_eda.ipynb` shows the EDA results (it only calls the package).
+- `notebooks/` — `01_eda.ipynb` shows the EDA results and `03_anonymization.ipynb` the anonymized and synthetic data (they only call the package and read saved files).
 - `report/` — report (memoria) sources.
 
 ## Getting started
 
-- **Requirements:** conda (Anaconda or Miniconda), Python 3.11 (installed by the environment). No GPU needed for the EDA.
+- **Requirements:** conda (Anaconda or Miniconda), Python 3.11 (installed by the environment). No GPU needed for the EDA or for K-means and MDAV. TabPFN (synthetic data) needs an NVIDIA GPU and a TabPFN licence token (see below).
 - **Install** (same commands on Mac Terminal and Windows PowerShell / Anaconda Prompt), from the repository root:
   ```
   conda env create -f environment.yml
@@ -48,7 +48,10 @@
 - **Run phase 1 (EDA):** `anonml-eda` (uses `configs/data.yaml`; another config: `anonml-eda --config path/to/file.yaml`).
 - **Run the tests:** `pytest`
 - **Notebook:** open `notebooks/01_eda.ipynb` in VS Code or Jupyter with the `anonml` kernel and run all cells.
-- **Run phase 2 (anonymization):** `anonml-anonymize --author <your name>` (after `anonml-eda`; uses `configs/anonymization.yaml`). Implemented so far: K-means microaggregation and the MDAV baseline, each for every k in `min_group_size`. Each run appends one row to `results/experiments.csv`.
+- **Run phase 2 (anonymization):** `anonml-anonymize --author <your name>` (after `anonml-eda`; uses `configs/anonymization.yaml`). Implemented so far: K-means microaggregation and the MDAV baseline, each for every k in `min_group_size`, and TabPFN synthetic data, run once (k does not apply). Each run appends one row to `results/experiments.csv`.
+  - Only some methods: `anonml-anonymize --methods tabpfn --author <your name>` (or `--methods kmeans mdav`). The YAML is not changed; only the rows of those methods are replaced in the summary tables.
+  - **TabPFN** needs a CUDA GPU and the environment variable `TABPFN_TOKEN` with your TabPFN licence key (accept the licence once on the TabPFN website; the weights are downloaded on the first run). It runs locally: the data is not sent anywhere. With 212 rows and `n_permutations` = 3 it took about 20 s on an RTX 5070 once the weights were downloaded. Settings: section `tabpfn:` of `configs/anonymization.yaml`.
+  - Optional test with the real TabPFN (10 rows): `RUN_SLOW_TESTS=1` (PowerShell: `$env:RUN_SLOW_TESTS="1"`), then `pytest test/test_synthetic.py -k real_tabpfn`. By default it is skipped.
 - **Other stages:** `anonml-attack`, `anonml-utility`, `anonml-predict` and `anonml-all` exist but are not implemented yet.
 - **Outputs of `anonml-eda`** (not committed, regenerate them with the command):
   - `data/processed/cleveland/` — `train.csv`, `val.csv`, `test.csv` (imputed) and `imputation.json`.
@@ -58,6 +61,8 @@
   - `data/anonymized/cleveland/<method>_k<k>.csv` (`kmeans`, `mdav`) — anonymized train split (same rows, `row_id` and columns; only the quasi-identifiers change).
   - `results/tables/cleveland/anonymization_summary.csv` — one row per run: information loss, observed k, group sizes, changed `sex`/`fbs`, homogeneity of `num`.
   - `results/tables/cleveland/anonymization/<method>_k<k>_groups.csv` — group of every record.
+  - `data/anonymized/cleveland/tabpfn.csv` — 212 synthetic records: the 14 original columns plus `num_bin` (recomputed from `num`), no `row_id` (they are not real patients).
+  - `results/tables/cleveland/synthetic_summary.csv` — one row per synthetic method: rows generated and discarded, attempts, time, exact copies and DCR (with the train-train reference).
 
 ## Team and contributions
 
