@@ -180,3 +180,25 @@ def plot_dcr(synthetic_dcr: np.ndarray, reference_dcr: np.ndarray, label: str = 
         ax.legend()
         fig.tight_layout()
     return fig
+
+
+def plot_lora_loss(loss: pd.DataFrame):
+    """LoRA loss per epoch: train (mean of the steps and evaluated in fixed column order) and val.
+
+    loss is results/tables/<name>/qwen_lora_loss.csv. train in fixed order and val use the
+    same text format, so the gap between them is the one to compare.
+    """
+    with plt.rc_context(STYLE):
+        fig, ax = plt.subplots(figsize=(6, 3.4))
+        ax.plot(loss["epoch"], loss["train_loss"], marker="o", color=SERIES_COLORS[0],
+                linestyle="--", label="train (mean of steps, random column order)")
+        ax.plot(loss["epoch"], loss["train_loss_fixed_order"], marker="o",
+                color=SERIES_COLORS[0], label="train (fixed column order)")
+        ax.plot(loss["epoch"], loss["val_loss"], marker="o", color=SERIES_COLORS[1],
+                label="val (fixed column order)")
+        ax.set(title="LoRA fine-tuning of Qwen3-1.7B", xlabel="epoch",
+               ylabel="cross-entropy per token")
+        ax.xaxis.set_major_locator(MaxNLocator(integer=True))
+        ax.legend()
+        fig.tight_layout()
+    return fig
