@@ -63,19 +63,19 @@ def run_anonymization(argv=None) -> None:
 
 def run_attack(argv=None) -> None:
     """Privacy attack on the anonymized data."""
-    args = _parse("Attack the anonymized dataset.", "configs/attack.yaml", argv)
+    _parse("Attack the anonymized dataset.", "configs/attack.yaml", argv)
     raise NotImplementedError("TODO: attack")
 
 
 def run_utility(argv=None) -> None:
     """Information loss and distortion metrics."""
-    args = _parse("Measure the utility of the anonymized data.", "configs/utility.yaml", argv)
+    _parse("Measure the utility of the anonymized data.", "configs/utility.yaml", argv)
     raise NotImplementedError("TODO: utility")
 
 
 def run_prediction(argv=None) -> None:
     """Downstream prediction task."""
-    args = _parse("Train and evaluate the prediction models.", "configs/prediction.yaml", argv)
+    _parse("Train and evaluate the prediction models.", "configs/prediction.yaml", argv)
     raise NotImplementedError("TODO: prediction")
 
 

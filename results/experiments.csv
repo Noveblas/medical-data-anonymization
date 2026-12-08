@@ -1,7 +1,7 @@
-id,date,author,method,min_group_size,seed,info_loss,reid_rate,metric_original,metric_anonymized,notes
-1,2026-12-07,team,kmeans,3,42,9.449,,,,IL = 100*SSE/SST on scaled QIs (%); observed_k=3; groups=40; output=kmeans_k3.csv
-2,2026-12-07,team,kmeans,5,42,12.789,,,,IL = 100*SSE/SST on scaled QIs (%); observed_k=5; groups=28; output=kmeans_k5.csv
-3,2026-12-07,team,kmeans,10,42,24.388,,,,IL = 100*SSE/SST on scaled QIs (%); observed_k=10; groups=13; output=kmeans_k10.csv
-4,2026-12-07,team,mdav,3,,7.955,,,,IL = 100*SSE/SST on scaled QIs (%); observed_k=3; groups=70; output=mdav_k3.csv
-5,2026-12-07,team,mdav,5,,12.235,,,,IL = 100*SSE/SST on scaled QIs (%); observed_k=5; groups=42; output=mdav_k5.csv
-6,2026-12-07,team,mdav,10,,28.179,,,,IL = 100*SSE/SST on scaled QIs (%); observed_k=10; groups=21; output=mdav_k10.csv
+id,date,author,level,method,variant,min_group_size,seed,info_loss,reid_rate,dcr,exact_copies,metric_original,metric_anonymized,notes
+1,2026-12-07,team,,kmeans,,3,42,9.449,,,,,,IL = 100*SSE/SST on scaled QIs (%); observed_k=3; groups=40; output=kmeans_k3.csv
+2,2026-12-07,team,,kmeans,,5,42,12.789,,,,,,IL = 100*SSE/SST on scaled QIs (%); observed_k=5; groups=28; output=kmeans_k5.csv
+3,2026-12-07,team,,kmeans,,10,42,24.388,,,,,,IL = 100*SSE/SST on scaled QIs (%); observed_k=10; groups=13; output=kmeans_k10.csv
+4,2026-12-07,team,,mdav,,3,,7.955,,,,,,IL = 100*SSE/SST on scaled QIs (%); observed_k=3; groups=70; output=mdav_k3.csv
+5,2026-12-07,team,,mdav,,5,,12.235,,,,,,IL = 100*SSE/SST on scaled QIs (%); observed_k=5; groups=42; output=mdav_k5.csv
+6,2026-12-07,team,,mdav,,10,,28.179,,,,,,IL = 100*SSE/SST on scaled QIs (%); observed_k=10; groups=21; output=mdav_k10.csv

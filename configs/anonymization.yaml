@@ -18,3 +18,16 @@ kmeans:
 
 output_dir: data/anonymized   # files go to <output_dir>/<dataset name>/<method>_k<k>.csv
 experiments_log: results/experiments.csv
+
+# Pretrained generators (medium and high levels). Read by synthetic.py (not written yet).
+# Starting points, not tested: adjust them after the feasibility test.
+tabpfn:
+  n_samples: 212              # same size as the train split
+  t: 1.0                      # sampling temperature (lower = less random)
+  n_permutations: 3           # feature orders averaged when generating
+qwen:
+  model: Qwen/Qwen3-1.7B      # Apache 2.0, not gated on Hugging Face
+  enable_thinking: false      # thinking mode off: the model must output rows, not reasoning
+  n_samples: 212
+  n_example_rows: 10          # variant (a): fixed real train rows chosen with the seed above
+  lora: {r: 16, alpha: 32, dropout: 0.05, epochs: 3, lr: 0.0002}   # variant (b)
