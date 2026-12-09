@@ -15,6 +15,11 @@ data/external/*
 data/anonymized/*
 !data/**/.gitkeep
 
+# Generated results: kept locally, not committed (regenerate with anonml-eda).
+# results/experiments.csv IS committed.
+results/figures/
+results/tables/
+
 # Models
 checkpoints/
 *.pt
@@ -36,3 +41,4 @@ report/**/*.synctex.gz
 .DS_Store
 .vscode/
 .idea/
+build/
