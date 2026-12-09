@@ -1,1 +1,4 @@
 id,date,author,method,min_group_size,seed,info_loss,reid_rate,metric_original,metric_anonymized,notes
+prediction-original-dummy,2026-12-09,,dummy,,42,,,0.500000,,Cleveland original validation ROC-AUC; n=45; test reserved
+prediction-original-logistic,2026-12-09,,logistic,,42,,,0.912698,,Cleveland original validation ROC-AUC; n=45; test reserved
+prediction-original-forest,2026-12-09,,forest,,42,,,0.888889,,Cleveland original validation ROC-AUC; n=45; test reserved
