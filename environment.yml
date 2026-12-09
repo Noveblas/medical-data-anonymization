@@ -19,4 +19,9 @@ dependencies:
   - pip
   - pip:
       - nbstripout
+      - tabpfn
+      - tabpfn-extensions[unsupervised]
+      - transformers>=4.51
+      - peft
+      - accelerate
       - -e .
