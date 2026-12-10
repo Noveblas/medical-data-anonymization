@@ -24,14 +24,14 @@
   - `config.py` — loads and checks the YAML configs; paths are relative to the repository root.
   - `data/` — loading and validation (`loader.py`), cleaning and imputation (`preprocessing.py`), train/val/test split (`splits.py`).
   - `eda/` — descriptive tables (`profiling.py`), pre-anonymization privacy metrics (`privacy.py`), figures (`plots.py`) and the phase-1 pipeline (`pipeline.py`).
-  - `attacks/` — linkage attack (`linkage.py`), group reconstruction (`risk_metrics.py`), DCR and membership inference on synthetic data (`membership.py`), attribute inference (`attribute_inference.py`) and the phase-3 pipeline (`pipeline.py`).
+  - `attacks/` — linkage attack (`linkage.py`), group reconstruction (`risk_metrics.py`), DCR and membership inference on synthetic data (`membership.py`), attribute inference (`attribute_inference.py`), the phase-3 pipeline (`pipeline.py`) and the figures of the attack notebook (`plots.py`).
   - `utils/` — seed, logging and save helpers.
 - `configs/` — YAML files with all parameters. Everything specific to a dataset is in `configs/data.yaml`.
 - `data/` — data files are not versioned; see [`data/README.md`](data/README.md) to obtain and place the dataset.
 - `results/` — `experiments.csv` (committed); `figures/` and `tables/` are generated locally and not committed.
 - `test/` — `pytest` tests (loading, cleaning, no leakage, EDA, anonymization, attacks).
 - `docs/` — problem statement and decisions log.
-- `notebooks/` — `01_eda.ipynb` shows the EDA results and `03_anonymization.ipynb` the anonymized and synthetic data (they only call the package and read saved files).
+- `notebooks/` — `01_eda.ipynb` shows the EDA results, `03_anonymization.ipynb` the anonymized and synthetic data and `04_attacks.ipynb` the privacy attacks with their figures (they only call the package; `04_attacks.ipynb` runs the attack pipeline without writing to `results/experiments.csv`).
 - `report/` — report (memoria) sources.
 
 ## Getting started

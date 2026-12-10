@@ -12,7 +12,11 @@ import pytest
 
 from anonml.attacks.attribute_inference import attribute_inference_attack, homogeneous_groups
 from anonml.attacks.linkage import linkage_attack, summarize_linkage
-from anonml.attacks.membership import summarize_synthetic, synthetic_attacks
+from anonml.attacks.membership import (
+    membership_distances,
+    summarize_synthetic,
+    synthetic_attacks,
+)
 from anonml.attacks.risk_metrics import check_groups, reconstruct_groups
 from anonml.config import resolve_path
 
@@ -181,6 +185,14 @@ def test_people_copied_counts_people_not_rows(cfg):
     assert summary["people_copied"] == 2
 
 
+def test_membership_distances(cfg):
+    train, test = fake_patients(cfg, 50, 0), fake_patients(cfg, 10, 1)
+    d = membership_distances(train, train, test, cfg)   # synthetic = copy of train
+    assert d["member"].sum() == 10 and (~d["member"]).sum() == 10
+    assert (d.loc[d["member"], "distance"] == 0).all()  # members are published as is
+    assert (d.loc[~d["member"], "distance"] > 0).all()
+
+
 def test_synthetic_attacks_reproducible(cfg):
     train, test = fake_patients(cfg, 100, 0), fake_patients(cfg, 20, 1)
     synthetic = fake_patients(cfg, 100, 2)
@@ -280,6 +292,10 @@ def test_attack_pipeline(tmp_outputs, tmp_path):
                   "repetitions": 2, "n_neighbors": 3, "seed": 0,
                   "experiments_log": str(log)}
 
+    # experiments_log = None (notebook): attacks run, nothing is logged.
+    run_attacks({**attack_cfg, "experiments_log": None}, data_cfg=cfg)
+    assert len(pd.read_csv(log)) == 0
+
     summary = run_attacks(attack_cfg, data_cfg=cfg)
     assert list(summary["released"]) == ["original", "kmeans_k3", "tabpfn"]
     assert summary.set_index("released").loc["original", "reid_rate"] == 1.0
@@ -291,3 +307,21 @@ def test_attack_pipeline(tmp_outputs, tmp_path):
     assert (tables / "attack_summary.csv").exists()
     assert (tables / "linkage_kmeans_k3.csv").exists()
     assert (tables / "membership_tabpfn.csv").exists()
+
+
+def test_attack_plots_build(tmp_outputs):
+    from anonml.attacks import plots
+
+    rows = []
+    for name in ["kmeans_k3", "kmeans_k5", "mdav_k3", "mdav_k5", "tabpfn", "qwen_a"]:
+        rows.append({"released": name, "reid_rate": 0.2, "group_found_rate": 0.9,
+                     "pct_people_homogeneous": 10.0, "mia_auc": 0.6, "mia_auc_std": 0.02,
+                     "closer_to_train": 0.6, "closer_to_train_std": 0.02, "acc_members": 0.7,
+                     "acc_non_members": 0.5, "baseline_non_members": 0.54})
+    summary = pd.DataFrame(rows)
+    distances = pd.DataFrame({"distance": [0.0, 1.0, 2.0, 3.0],
+                              "member": [True, True, False, False]})
+    for fig in (plots.plot_linkage_vs_k(summary), plots.plot_homogeneous_vs_k(summary),
+                plots.plot_membership(summary), plots.plot_attribute_inference(summary),
+                plots.plot_membership_distances([("tabpfn", distances)])):
+        assert fig.axes

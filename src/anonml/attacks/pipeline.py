@@ -12,6 +12,7 @@
            results/tables/<name>/attacks/linkage_<released>.csv  (one row per target)
            results/tables/<name>/attacks/membership_<released>.csv (one row per repetition)
            one row per release appended to results/experiments.csv
+           (not if experiments_log is null, as in notebooks/04_attacks.ipynb)
 
 The per-target and per-repetition tables are for the error analysis (who is
 re-identified, how stable the AUC is). A release whose file is missing is skipped
@@ -118,7 +119,9 @@ def run_attacks(
     train, test = load_split(data_cfg, "train"), load_split(data_cfg, "test")
     released_dir = resolve_path(attack_cfg["released_dir"]) / data_cfg["name"]
     tables_dir = ensure_dir(output_dirs(data_cfg)["tables"] / "attacks")
-    experiments_log = resolve_path(attack_cfg["experiments_log"])
+    # experiments_log: null (e.g. from the notebook) = do not append rows to experiments.csv.
+    log_path = attack_cfg.get("experiments_log")
+    experiments_log = resolve_path(log_path) if log_path else None
 
     names = (["original"] if attack_cfg.get("include_original") else []) + attack_cfg["released"]
     summary = []
@@ -146,6 +149,8 @@ def run_attacks(
                      row["mia_auc"], row["gap"])
         summary.append({"released": name, **row})
 
+        if experiments_log is None:
+            continue
         log_experiment(experiments_log, {
             "date": date.today().isoformat(),
             "author": author,

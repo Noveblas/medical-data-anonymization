@@ -119,3 +119,31 @@ def people_copied(synthetic: pd.DataFrame, train: pd.DataFrame, data_cfg: dict) 
     synthetic_rows = set(synthetic[columns].astype(float).itertuples(index=False, name=None))
     return sum(row in synthetic_rows for row in
                train[columns].astype(float).itertuples(index=False, name=None))
+
+
+def membership_distances(
+    synthetic: pd.DataFrame,
+    train: pd.DataFrame,
+    test: pd.DataFrame,
+    data_cfg: dict,
+    seed: int = 42,
+) -> pd.DataFrame:
+    """Distance of every member and non-member to the closest synthetic row (for plots).
+
+    Same draw as the first repetition of synthetic_attacks (same seed): n_test train
+    rows as members, the test rows as non-members. Columns: distance, member (True/False).
+    The membership attack is a threshold on this distance.
+    """
+    columns = generated_columns(data_cfg)
+    X_train = train[columns].to_numpy(dtype=float)
+    mean, std = fit_scaler(X_train)
+    Z_train = scale(X_train, mean, std)
+    Z_test = scale(test[columns].to_numpy(dtype=float), mean, std)
+    Z_synth = scale(synthetic[columns].to_numpy(dtype=float), mean, std)
+
+    idx = np.random.default_rng(seed).choice(len(Z_train), size=len(Z_test), replace=False)
+    return pd.DataFrame({
+        "distance": np.r_[nearest_distances(Z_train[idx], Z_synth),
+                          nearest_distances(Z_test, Z_synth)],
+        "member": np.r_[np.ones(len(idx), bool), np.zeros(len(Z_test), bool)],
+    })
