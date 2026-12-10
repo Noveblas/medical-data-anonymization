@@ -11,10 +11,10 @@ anonymized with clustering-based microaggregation at a level that resists
 re-identification attacks?
 
 ## Objectives
-1. Anonymize the dataset with K-means microaggregation (and <<FILL: variants>>).
+1. Anonymize the dataset with K-means microaggregation (and synthetic data from two pretrained generators, TabPFN and Qwen3-1.7B).
 2. Attack the anonymized data to measure re-identification risk.
 3. Measure information loss and the effect on a prediction task.
-4. Compare against a baseline <<FILL: e.g. no anonymization / generalization>>.
+4. Compare against two baselines: MDAV microaggregation (no ML) and the original data.
 
 ## Input and output
 - Input: two public datasets, used in this order:
@@ -23,7 +23,7 @@ re-identification attacks?
 - Output: anonymized dataset + privacy and utility metrics
 
 ## Out of scope
-<<FILL: e.g. images, free text, differential privacy>>
+Images, free text and differential privacy.
 
 ## Glossary
 - **Quasi-identifier:** attribute that, combined with others, can identify a person (age, sex, postcode).
