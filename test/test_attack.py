@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from anonml.attacks.attribute_inference import attribute_inference_attack, homogeneous_groups
 from anonml.attacks.linkage import linkage_attack, summarize_linkage
 from anonml.attacks.membership import summarize_synthetic, synthetic_attacks
 from anonml.attacks.risk_metrics import check_groups, reconstruct_groups
@@ -198,3 +199,42 @@ def test_synthetic_attacks_on_real_files(name, cfg):
                                   synthetic, train, test, cfg)
     assert summary["exact_copies_test"] == 0     # test was never used to fit the generators
     assert 0.0 <= summary["mia_auc"] <= 1.0
+
+
+# --- Attribute inference ----------------------------------------------------------------
+
+def test_attribute_inference_learns_a_real_trend():
+    # Diagnosis fully determined by age (> 50): the attack is right for everybody,
+    # members and non-members alike (gap 0: a trend, not a leak).
+    rng = np.random.default_rng(0)
+    def people(n):
+        df = pd.DataFrame({"age": rng.uniform(30, 70, n), "chol": rng.normal(250, 40, n)})
+        df["num_bin"] = (df["age"] > 50).astype(int)
+        return df
+    train, test = people(200), people(100)
+    result = attribute_inference_attack(train, train, test, ["age"], n_neighbors=5)
+    assert result["acc_members"] > 0.95 and result["acc_non_members"] > 0.95
+    assert abs(result["gap"]) < 0.05
+
+
+def test_attribute_inference_detects_a_leak():
+    # Diagnosis unrelated to the QIs, original data released, 1 neighbour: each member
+    # finds their own record (accuracy 1); non-members are a coin toss (gap ~ 0.5).
+    rng = np.random.default_rng(0)
+    def people(n):
+        return pd.DataFrame({"age": rng.uniform(30, 70, n), "chol": rng.normal(250, 40, n),
+                             "num_bin": rng.integers(0, 2, n)})
+    train, test = people(300), people(300)
+    result = attribute_inference_attack(train, train, test, ["age", "chol"], n_neighbors=1)
+    assert result["acc_members"] == 1.0
+    assert 0.35 < result["acc_non_members"] < 0.65
+    assert result["gap"] > 0.35
+
+
+def test_homogeneous_groups():
+    released = pd.DataFrame({"num_bin": [1, 1, 1, 0, 1, 0, 0, 0, 0, 0]})
+    labels = np.array([0, 0, 0, 1, 1, 1, 2, 2, 2, 2])
+    result = homogeneous_groups(released, labels)
+    # Groups 0 (all 1) and 2 (all 0) are homogeneous: 2 of 3 groups, 7 of 10 people.
+    assert result["pct_groups_homogeneous"] == pytest.approx(100 * 2 / 3)
+    assert result["pct_people_homogeneous"] == pytest.approx(70.0)
