@@ -1,0 +1,136 @@
+"""Tests for the privacy attacks.
+
+Small hand-made tables check the logic of each attack. The tests on the real
+released files are skipped if data/anonymized/cleveland/ is not available
+(those files are not committed, see the README).
+"""
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from anonml.attacks.linkage import linkage_attack, summarize_linkage
+from anonml.attacks.risk_metrics import check_groups, reconstruct_groups
+from anonml.config import resolve_path
+
+QI = ["age", "sex", "chol"]
+
+
+@pytest.fixture
+def original() -> pd.DataFrame:
+    """6 people with unique QIs: two clear clusters (young / old)."""
+    return pd.DataFrame({
+        "row_id": [10, 11, 12, 20, 21, 22],
+        "age": [30.0, 32.0, 34.0, 70.0, 72.0, 74.0],
+        "sex": [1.0, 1.0, 1.0, 0.0, 0.0, 0.0],
+        "chol": [200.0, 210.0, 220.0, 300.0, 310.0, 320.0],
+    })
+
+
+def microaggregate(df: pd.DataFrame, groups: list[int]) -> pd.DataFrame:
+    """Replace age and chol by the group mean (sex is already constant per group)."""
+    out = df.copy()
+    for col in ["age", "chol"]:
+        out[col] = df[col].groupby(groups).transform("mean")
+    return out
+
+
+# --- Linkage -----------------------------------------------------------------------
+
+def test_linkage_on_original_data_reidentifies_everyone(original):
+    # No anonymization: every QI combination is unique, so the attacker always wins.
+    result = linkage_attack(original, original, QI)
+    assert result["found"].all()
+    assert (result["n_candidates"] == 1).all()
+    assert summarize_linkage(result)["reid_rate"] == 1.0
+
+
+def test_linkage_on_groups_of_three_gives_one_third(original):
+    released = microaggregate(original, [0, 0, 0, 1, 1, 1])
+    result = linkage_attack(original, released, QI)
+    # Each target lands on its own group of 3: probability 1/3 for everyone.
+    assert (result["n_candidates"] == 3).all()
+    assert result["found"].all()
+    assert np.allclose(result["p_reid"], 1 / 3)
+    summary = summarize_linkage(result)
+    assert summary["reid_rate"] == pytest.approx(1 / 3)
+    assert summary["max_risk"] == pytest.approx(1 / 3)
+
+
+def test_linkage_wrong_group_gives_zero(original):
+    # A badly formed group: person 12 (age 34) is put with the old people, so its
+    # released values are far from its real ones and the attacker lands elsewhere.
+    released = microaggregate(original, [0, 0, 1, 1, 1, 1])
+    released.loc[2, "sex"] = 0.0  # mode of its (old) group
+    result = linkage_attack(original, released, QI).set_index("row_id")
+    assert not result.loc[12, "found"]
+    assert result.loc[12, "p_reid"] == 0.0
+
+
+def test_linkage_does_not_depend_on_row_order(original):
+    released = microaggregate(original, [0, 0, 0, 1, 1, 1])
+    shuffled = released.sample(frac=1, random_state=0)
+    a = linkage_attack(original, released, QI).set_index("row_id")
+    b = linkage_attack(original, shuffled, QI).set_index("row_id")
+    pd.testing.assert_frame_equal(a, b)
+
+
+def test_linkage_requires_same_ids(original):
+    released = original.copy()
+    released.loc[0, "row_id"] = 999
+    with pytest.raises(ValueError):
+        linkage_attack(original, released, QI)
+
+
+# --- Group reconstruction ------------------------------------------------------------
+
+def test_reconstruct_groups(original):
+    released = microaggregate(original, [0, 0, 0, 1, 1, 1])
+    labels = reconstruct_groups(released, ["age", "chol"])
+    assert len(set(labels)) == 2
+    assert len(set(labels[:3])) == 1 and len(set(labels[3:])) == 1
+    check_groups(released, labels, ["sex"], k=3, expected_groups=2)  # no error
+
+
+def test_check_groups_detects_merged_groups(original):
+    # Two groups with the same means would be merged; their modes of sex differ.
+    released = microaggregate(original, [0, 0, 0, 1, 1, 1])
+    released[["age", "chol"]] = 50.0
+    labels = reconstruct_groups(released, ["age", "chol"])
+    with pytest.raises(ValueError, match="sex"):
+        check_groups(released, labels, ["sex"])
+
+
+def test_check_groups_detects_small_group_and_wrong_count(original):
+    released = microaggregate(original, [0, 0, 0, 1, 1, 1])
+    labels = reconstruct_groups(released, ["age", "chol"])
+    with pytest.raises(ValueError, match="fewer than k"):
+        check_groups(released, labels, [], k=5)
+    with pytest.raises(ValueError, match="expected"):
+        check_groups(released, labels, [], expected_groups=3)
+
+
+# --- Real released files (skipped if they are not available) -------------------------
+
+ANON_DIR = resolve_path("data/anonymized/cleveland")
+TRAIN = resolve_path("data/processed/cleveland/train.csv")
+# Number of groups logged in results/experiments.csv for each released file.
+EXPECTED_GROUPS = {"kmeans_k3": 40, "kmeans_k5": 28, "kmeans_k10": 13,
+                   "mdav_k3": 70, "mdav_k5": 42, "mdav_k10": 21}
+
+
+@pytest.mark.parametrize("name", sorted(EXPECTED_GROUPS))
+def test_linkage_on_real_files(name, cfg):
+    path = ANON_DIR / f"{name}.csv"
+    if not (path.exists() and TRAIN.exists()):
+        pytest.skip("Released files not found in data/anonymized/cleveland/")
+    k = int(name.split("_k")[1])
+    train, released = pd.read_csv(TRAIN), pd.read_csv(path)
+
+    labels = reconstruct_groups(released, ["age", "trestbps", "chol"])
+    check_groups(released, labels, ["sex", "fbs"], k=k, expected_groups=EXPECTED_GROUPS[name])
+
+    summary = summarize_linkage(linkage_attack(train, released, cfg["quasi_identifiers"]))
+    assert summary["max_risk"] <= 1 / k + 1e-12   # k-anonymity bounds the risk
+    assert summary["reid_rate"] < 1.0
