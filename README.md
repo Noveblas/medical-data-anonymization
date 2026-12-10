@@ -13,7 +13,7 @@
 
 1. **EDA** — validate the raw file, clean and split the data, and fill missing values with train statistics. Use the full cleaned data for global quality checks and descriptive privacy metrics before anonymization; use only train for correlations and comparisons by diagnosis. Both views use data before imputation. Command: `anonml-eda`.
 2. **Anonymization** — clustering-based microaggregation (K-means as base method, plus <<FILL: variants you keep>>) and synthetic data from a pretrained tabular model (TabPFN) and a pretrained language model (Qwen3-1.7B).
-3. **Attack** — estimate re-identification / attribute-inference risk on the anonymized data.
+3. **Attack** — attack every released dataset (and the original as reference): record linkage on the microaggregated files, exact copies / DCR / membership inference on the synthetic ones, and attribute inference of the diagnosis (`num_bin`) on all of them. Command: `anonml-attack`.
 4. **Utility** — measure information loss and the effect on a downstream task.
 5. **Prediction** — <<FILL: target variable and models used to measure utility>>.
 
@@ -24,11 +24,12 @@
   - `config.py` — loads and checks the YAML configs; paths are relative to the repository root.
   - `data/` — loading and validation (`loader.py`), cleaning and imputation (`preprocessing.py`), train/val/test split (`splits.py`).
   - `eda/` — descriptive tables (`profiling.py`), pre-anonymization privacy metrics (`privacy.py`), figures (`plots.py`) and the phase-1 pipeline (`pipeline.py`).
+  - `attacks/` — linkage attack (`linkage.py`), group reconstruction (`risk_metrics.py`), DCR and membership inference on synthetic data (`membership.py`), attribute inference (`attribute_inference.py`) and the phase-3 pipeline (`pipeline.py`).
   - `utils/` — seed, logging and save helpers.
 - `configs/` — YAML files with all parameters. Everything specific to a dataset is in `configs/data.yaml`.
 - `data/` — data files are not versioned; see [`data/README.md`](data/README.md) to obtain and place the dataset.
 - `results/` — `experiments.csv` (committed); `figures/` and `tables/` are generated locally and not committed.
-- `test/` — `pytest` tests (loading, cleaning, no leakage, EDA).
+- `test/` — `pytest` tests (loading, cleaning, no leakage, EDA, anonymization, attacks).
 - `docs/` — problem statement and decisions log.
 - `notebooks/` — `01_eda.ipynb` shows the EDA results and `03_anonymization.ipynb` the anonymized and synthetic data (they only call the package and read saved files).
 - `report/` — report (memoria) sources.
@@ -60,7 +61,9 @@
   - The model is downloaded the first time (about 200 s) to the Hugging Face cache of your user (`~/.cache/huggingface`), not to the repository.
   - Synthetic files are not committed. `qwen_b.csv` needs the trained adapter and a GPU: whoever generates it shares it with the team by another channel.
   - Optional test with the real Qwen3: with `RUN_SLOW_TESTS=1`, `pytest test/test_synthetic_qwen.py -k real_qwen`.
-- **Other stages:** `anonml-attack`, `anonml-utility`, `anonml-predict` and `anonml-all` exist but are not implemented yet.
+- **Run phase 3 (attacks):** `anonml-attack --author <your name>` (uses `configs/attack.yaml`; no GPU, a few seconds). It needs `data/processed/cleveland/train.csv` and `test.csv` and the released files in `data/anonymized/cleveland/` (from `anonml-anonymize`, or shared by the team). A missing release (e.g. `qwen_b.csv`) is skipped with a warning. Each release attacked appends one row to `results/experiments.csv` (`reid_rate`, `dcr`, `exact_copies`; the other metrics in `notes`).
+  - Attacker model: knows the 5 real quasi-identifiers of a person (worst case). The test split is the control group of people who are not in the release.
+- **Other stages:** `anonml-utility`, `anonml-predict` and `anonml-all` exist but are not implemented yet.
 - **Outputs of `anonml-eda`** (not committed, regenerate them with the command):
   - `data/processed/cleveland/` — `train.csv`, `val.csv`, `test.csv` (imputed) and `imputation.json`.
   - `results/tables/cleveland/` — profile, outliers, correlations, split summary, privacy metrics (CSV) and the validation report.
@@ -73,6 +76,11 @@
   - `data/anonymized/cleveland/qwen_c.csv`, `qwen_a.csv`, `qwen_b.csv` — same format as `tabpfn.csv`.
   - `results/tables/cleveland/qwen_lora_loss.csv` — train and val loss per LoRA epoch.
   - `results/tables/cleveland/synthetic_summary.csv` — one row per synthetic method: rows generated and discarded, attempts, time, exact copies and DCR (with the train-train reference).
+
+- **Outputs of `anonml-attack`** (not committed), in `results/tables/cleveland/attacks/`:
+  - `attack_summary.csv` — one row per release with every attack metric.
+  - `linkage_<release>.csv` — one row per train person: candidates, whether the own record was found, probability of re-identification (error analysis).
+  - `membership_<release>.csv` — synthetic releases: DCR and membership-inference AUC of every repetition.
 
 ## Team and contributions
 

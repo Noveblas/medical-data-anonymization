@@ -174,9 +174,9 @@ def test_people_copied_counts_people_not_rows(cfg):
     # The same 2 people copied 10 times each, plus 5 new rows: 20 copied rows, 2 people.
     synthetic = pd.concat([train.iloc[[3]]] * 10 + [train.iloc[[7]]] * 10
                           + [fake_patients(cfg, 5, 1)], ignore_index=True)
-    summary = summarize_synthetic(pd.DataFrame({c: [0.5] for c in
-                                                ["dcr_train", "dcr_test", "closer_to_train", "mia_auc"]}),
-                                  synthetic, train, fake_patients(cfg, 10, 2), cfg)
+    per_rep = pd.DataFrame({c: [0.5] for c in ["dcr_train", "dcr_test", "closer_to_train",
+                                               "mia_auc"]})
+    summary = summarize_synthetic(per_rep, synthetic, train, fake_patients(cfg, 10, 2), cfg)
     assert summary["exact_copies_train"] == 20
     assert summary["people_copied"] == 2
 
@@ -238,3 +238,56 @@ def test_homogeneous_groups():
     # Groups 0 (all 1) and 2 (all 0) are homogeneous: 2 of 3 groups, 7 of 10 people.
     assert result["pct_groups_homogeneous"] == pytest.approx(100 * 2 / 3)
     assert result["pct_people_homogeneous"] == pytest.approx(70.0)
+
+
+# --- Pipeline (anonml-attack) on fake files in a temporary folder -----------------------
+
+def test_attack_pipeline(tmp_outputs, tmp_path):
+    from anonml.attacks.pipeline import run_attacks
+
+    cfg = tmp_outputs
+    rng = np.random.default_rng(0)
+
+    def split(n, first_id):
+        df = pd.DataFrame(rng.normal(size=(n, len(cfg["columns"]))), columns=cfg["columns"])
+        df[["sex", "fbs"]] = rng.integers(0, 2, (n, 2))
+        df["num_bin"] = rng.integers(0, 2, n)
+        df.insert(0, "row_id", np.arange(first_id, first_id + n))
+        return df
+
+    processed = tmp_path / "processed" / cfg["name"]
+    processed.mkdir(parents=True)
+    train, test = split(30, 0), split(10, 100)
+    train.to_csv(processed / "train.csv", index=False)
+    test.to_csv(processed / "test.csv", index=False)
+
+    # A microaggregated release (groups of 3 by row order) and a synthetic one.
+    released_dir = tmp_path / "anonymized" / cfg["name"]
+    released_dir.mkdir(parents=True)
+    groups = np.arange(30) // 3
+    micro = train.copy()
+    for col in ["age", "trestbps", "chol"]:
+        micro[col] = train[col].groupby(groups).transform("mean")
+    for col in ["sex", "fbs"]:
+        micro[col] = train[col].groupby(groups).transform(lambda s: s.mode().iloc[0])
+    micro.to_csv(released_dir / "kmeans_k3.csv", index=False)
+    split(20, 0).drop(columns="row_id").to_csv(released_dir / "tabpfn.csv", index=False)
+
+    log = tmp_path / "experiments.csv"
+    log.write_text(resolve_path("results/experiments.csv").read_text().splitlines()[0] + "\n")
+    attack_cfg = {"released_dir": str(tmp_path / "anonymized"), "include_original": True,
+                  "released": ["kmeans_k3", "tabpfn", "qwen_b"],   # qwen_b missing: skipped
+                  "repetitions": 2, "n_neighbors": 3, "seed": 0,
+                  "experiments_log": str(log)}
+
+    summary = run_attacks(attack_cfg, data_cfg=cfg)
+    assert list(summary["released"]) == ["original", "kmeans_k3", "tabpfn"]
+    assert summary.set_index("released").loc["original", "reid_rate"] == 1.0
+    assert summary.set_index("released").loc["kmeans_k3", "max_risk"] <= 1 / 3 + 1e-12
+    logged = pd.read_csv(log)
+    assert list(logged["method"]) == ["original", "kmeans", "tabpfn"]
+    assert logged["notes"].str.startswith("attack").all()
+    tables = tmp_path / "tables" / cfg["name"] / "attacks"
+    assert (tables / "attack_summary.csv").exists()
+    assert (tables / "linkage_kmeans_k3.csv").exists()
+    assert (tables / "membership_tabpfn.csv").exists()
