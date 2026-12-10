@@ -11,6 +11,7 @@ import pandas as pd
 import pytest
 
 from anonml.attacks.linkage import linkage_attack, summarize_linkage
+from anonml.attacks.membership import summarize_synthetic, synthetic_attacks
 from anonml.attacks.risk_metrics import check_groups, reconstruct_groups
 from anonml.config import resolve_path
 
@@ -134,3 +135,66 @@ def test_linkage_on_real_files(name, cfg):
     summary = summarize_linkage(linkage_attack(train, released, cfg["quasi_identifiers"]))
     assert summary["max_risk"] <= 1 / k + 1e-12   # k-anonymity bounds the risk
     assert summary["reid_rate"] < 1.0
+
+
+# --- Synthetic data: DCR train vs test and membership inference ----------------------
+
+def fake_patients(cfg, n: int, seed: int) -> pd.DataFrame:
+    """n random records with the 14 original columns (continuous values, all distinct)."""
+    rng = np.random.default_rng(seed)
+    return pd.DataFrame(rng.normal(size=(n, len(cfg["columns"]))), columns=cfg["columns"])
+
+
+def test_copied_train_is_detected(cfg):
+    train, test = fake_patients(cfg, 200, 0), fake_patients(cfg, 40, 1)
+    synthetic = train.copy()                     # worst generator: copies train
+    per_rep = synthetic_attacks(synthetic, train, test, cfg, repetitions=3, seed=0)
+    assert (per_rep["mia_auc"] == 1.0).all()     # every member is at distance 0
+    assert (per_rep["dcr_train"] < per_rep["dcr_test"]).all()
+    summary = summarize_synthetic(per_rep, synthetic, train, test, cfg)
+    assert summary["exact_copies_train"] == 200
+    assert summary["people_copied"] == 200
+    assert summary["exact_copies_test"] == 0
+
+
+def test_independent_synthetic_gives_no_signal(cfg):
+    # Synthetic rows from the same distribution but unrelated to train: the attacker
+    # cannot tell members from non-members (AUC and closer_to_train near 0.5).
+    train, test = fake_patients(cfg, 400, 0), fake_patients(cfg, 200, 1)
+    synthetic = fake_patients(cfg, 400, 2)
+    per_rep = synthetic_attacks(synthetic, train, test, cfg, repetitions=5, seed=0)
+    summary = summarize_synthetic(per_rep, synthetic, train, test, cfg)
+    assert abs(summary["mia_auc"] - 0.5) < 0.1
+    assert abs(summary["closer_to_train"] - 0.5) < 0.1
+
+
+def test_people_copied_counts_people_not_rows(cfg):
+    train = fake_patients(cfg, 50, 0)
+    # The same 2 people copied 10 times each, plus 5 new rows: 20 copied rows, 2 people.
+    synthetic = pd.concat([train.iloc[[3]]] * 10 + [train.iloc[[7]]] * 10
+                          + [fake_patients(cfg, 5, 1)], ignore_index=True)
+    summary = summarize_synthetic(pd.DataFrame({c: [0.5] for c in
+                                                ["dcr_train", "dcr_test", "closer_to_train", "mia_auc"]}),
+                                  synthetic, train, fake_patients(cfg, 10, 2), cfg)
+    assert summary["exact_copies_train"] == 20
+    assert summary["people_copied"] == 2
+
+
+def test_synthetic_attacks_reproducible(cfg):
+    train, test = fake_patients(cfg, 100, 0), fake_patients(cfg, 20, 1)
+    synthetic = fake_patients(cfg, 100, 2)
+    a = synthetic_attacks(synthetic, train, test, cfg, repetitions=2, seed=7)
+    b = synthetic_attacks(synthetic, train, test, cfg, repetitions=2, seed=7)
+    pd.testing.assert_frame_equal(a, b)
+
+
+@pytest.mark.parametrize("name", ["tabpfn", "qwen_a", "qwen_b", "qwen_c"])
+def test_synthetic_attacks_on_real_files(name, cfg):
+    path, test_path = ANON_DIR / f"{name}.csv", resolve_path("data/processed/cleveland/test.csv")
+    if not (path.exists() and TRAIN.exists() and test_path.exists()):
+        pytest.skip("Synthetic files not found in data/anonymized/cleveland/")
+    train, test, synthetic = pd.read_csv(TRAIN), pd.read_csv(test_path), pd.read_csv(path)
+    summary = summarize_synthetic(synthetic_attacks(synthetic, train, test, cfg),
+                                  synthetic, train, test, cfg)
+    assert summary["exact_copies_test"] == 0     # test was never used to fit the generators
+    assert 0.0 <= summary["mia_auc"] <= 1.0
