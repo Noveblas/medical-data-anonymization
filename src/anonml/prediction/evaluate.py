@@ -1,6 +1,7 @@
 """Aggregate evaluation and model interpretation in the original medical feature space."""
 
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
 from sklearn.inspection import permutation_importance
 from sklearn.metrics import (
@@ -14,6 +15,7 @@ from sklearn.metrics import (
     roc_auc_score,
 )
 
+from anonml.eda.profiling import correlation_columns
 from anonml.prediction.models import features
 
 
@@ -70,6 +72,48 @@ def interpret_validation(models, val, cfg, settings):
         }
     )
     return pd.concat(rows, ignore_index=True), coefficients.sort_values("coefficient")
+
+
+def train_spearman(train, cfg, threshold=0.7):
+    """Return predictor-only Spearman correlations and unique pairs above |rho| threshold."""
+    x = features(train, cfg)
+    binary = [col for col in cfg["categorical"] if set(cfg["allowed_values"][col]) == {0, 1}]
+    candidates = correlation_columns(x, {**cfg, "categorical": binary})
+    columns = [col for col in candidates if col in x.columns]
+    corr = x[columns].corr(method="spearman")
+    pairs = []
+    for i, first in enumerate(columns):
+        for second in columns[i + 1 :]:
+            rho = corr.loc[first, second]
+            if abs(rho) >= threshold:
+                pairs.append((first, second, rho))
+    return corr, pd.DataFrame(pairs, columns=["feature_1", "feature_2", "rho"])
+
+
+def grouped_importance(models, val, cfg, settings, groups):
+    """Measure validation AUC loss after jointly shuffling each group of columns."""
+    results = []
+    if groups:
+        x = features(val, cfg)
+        y = val["num_bin"]
+        repeats = settings["importance"]["n_repeats"]
+        rng = np.random.default_rng(settings["importance"]["random_state"])
+        permutations = [rng.permutation(len(x)) for _ in range(repeats)]
+        for name in ("logistic", "forest"):
+            model = models[name]
+            positive = list(model.classes_).index(1)
+            baseline = roc_auc_score(y, model.predict_proba(x)[:, positive])
+            for group in groups:
+                columns = list(group)
+                drops = []
+                shuffled = x.copy()
+                for order in permutations:
+                    # Assign by position so pandas does not align the shuffled row IDs.
+                    shuffled[columns] = x[columns].iloc[order].to_numpy()
+                    scores = model.predict_proba(shuffled)[:, positive]
+                    drops.append(baseline - roc_auc_score(y, scores))
+                results.append((name, " + ".join(group), np.mean(drops), np.std(drops)))
+    return pd.DataFrame(results, columns=["model", "group", "mean", "std"])
 
 
 def validation_figures(models, val, cfg, importance):

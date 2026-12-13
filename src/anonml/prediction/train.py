@@ -5,7 +5,13 @@ import pandas as pd
 
 from anonml.config import output_dirs, validate_data_config
 from anonml.data import apply_imputer, clean, fit_imputer, load_raw, split_data, validate_raw
-from anonml.prediction.evaluate import evaluate_split, interpret_validation, validation_figures
+from anonml.prediction.evaluate import (
+    evaluate_split,
+    grouped_importance,
+    interpret_validation,
+    train_spearman,
+    validation_figures,
+)
 from anonml.prediction.models import build_models, features
 from anonml.utils.io import load_json, save_figure, save_table
 
@@ -53,10 +59,21 @@ def run_original(cfg, settings):
         ignore_index=True,
     )
     importance, coefficients = interpret_validation(models, parts["val"], cfg, settings)
-    tables = {"metrics": metrics, "importance": importance, "coefficients": coefficients}
+    spearman, pairs = train_spearman(parts["train"], cfg)
+    groups = list(pairs[["feature_1", "feature_2"]].itertuples(index=False, name=None))
+    tables = {
+        "metrics": metrics,
+        "importance": importance,
+        "coefficients": coefficients,
+        "train_spearman": spearman,
+        "correlated_pairs": pairs,
+        "grouped_importance": grouped_importance(models, parts["val"], cfg, settings, groups),
+    }
     dirs = output_dirs(cfg)
     for name, table in tables.items():
-        save_table(table, dirs["tables"] / "prediction" / f"{name}.csv")
+        save_table(
+            table, dirs["tables"] / "prediction" / f"{name}.csv", index=name == "train_spearman"
+        )
     paths = {}
     for name, fig in validation_figures(models, parts["val"], cfg, importance).items():
         paths[name] = save_figure(fig, dirs["figures"] / "prediction" / f"{name}.png")
