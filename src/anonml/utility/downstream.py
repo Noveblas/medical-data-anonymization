@@ -6,7 +6,9 @@ import pandas as pd
 
 from anonml.config import output_dirs, resolve_path
 from anonml.prediction.evaluate import evaluate_split
+from anonml.prediction.models import features
 from anonml.prediction.train import fit_models
+from anonml.utility.bootstrap import add_test_intervals
 from anonml.utils.io import save_figure, save_table
 
 METRICS = ["roc_auc", "accuracy", "f1", "precision", "sensitivity", "specificity"]
@@ -160,8 +162,19 @@ def run_comparison(cfg, settings):
     splits, releases = load_batch(cfg)
     audit = training_audit(releases)
     outputs = []
+    predictions = {}
+    holdout = splits["test"]
+    if holdout.num_bin.value_counts().to_dict() != {0: 25, 1: 21}:
+        raise ValueError("Expected 25 negatives and 21 positives in the original Cleveland test")
+    x_test = features(holdout, cfg)
     for name, (_, _, train) in releases.items():
         models = fit_models(train, cfg, settings)
+        for model in ("logistic", "forest"):
+            pipeline = models[model]
+            positive = list(pipeline.classes_).index(1)
+            predictions[name, model] = holdout[["num_bin"]].assign(
+                score=pipeline.predict_proba(x_test)[:, positive]
+            )
         for split in ("val", "test"):
             scores = evaluate_split(models, splits[split], cfg, split)
             outputs.append(scores.assign(scenario=name))
@@ -176,6 +189,7 @@ def run_comparison(cfg, settings):
     save_table(audit, directory / "training_audit.csv")
     validation = scores[scores.split == "val"].rename(columns={"n": "n_val"})
     test = scores[scores.split == "test"].rename(columns={"n": "n_test"})
+    test = add_test_intervals(test, predictions, settings["bootstrap"])
     save_table(validation, directory / "val_comparison.csv")
     save_table(test, directory / "test_comparison.csv")
     fig = plot_utility(test)

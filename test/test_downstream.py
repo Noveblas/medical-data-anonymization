@@ -3,9 +3,11 @@
 import numpy as np
 import pandas as pd
 import pytest
+from sklearn.metrics import roc_auc_score
 
 from anonml.config import load_config
 from anonml.utility import downstream
+from anonml.utility.bootstrap import paired_auc_interval
 
 
 @pytest.fixture
@@ -25,6 +27,7 @@ def batch(tmp_path, cfg, monkeypatch):
     )
     frame["age"] = 30 + ids
     frame["num"] = frame["num_bin"] = ids % 2
+    frame.loc[[257, 259], ["num", "num_bin"]] = 0  # Match the delivered 21/25 holdout.
     train = frame.iloc[:212]
     for name, part in zip(
         ("train", "val", "test"), (train, frame.iloc[212:257], frame.iloc[257:]), strict=True
@@ -65,3 +68,37 @@ def test_changed_non_anonymized_value(batch):
     frame.to_csv(path, index=False)
     with pytest.raises(ValueError, match="mdav_k3"):
         downstream.load_batch(cfg)
+
+
+def test_identical_paired_auc_and_alignment():
+    original = pd.DataFrame(
+        {"num_bin": [0, 0, 1, 1], "score": [0.1, 0.7, 0.7, 0.4]},
+        index=pd.Index([40, 6, 31, 12], name="row_id"),
+    )
+    shuffled = original.iloc[::-1].copy()
+    options = {"n_repeats": 5000, "seed": 42}
+    assert paired_auc_interval(original, shuffled, **options) == (0, 0, 0)
+    with pytest.raises(ValueError, match="IDs"):
+        paired_auc_interval(original, shuffled.iloc[:-1], **options)
+    shuffled.iloc[0, 0] = 0
+    with pytest.raises(ValueError, match="labels"):
+        paired_auc_interval(original, shuffled, **options)
+
+
+def test_paired_limits_match_direct_auc_resampling():
+    original = pd.DataFrame({"num_bin": [0, 1, 0, 1, 0], "score": [0.2, 0.4, 0.4, 0.7, 0.1]})
+    scenario = original.assign(score=[0.6, 0.5, 0.2, 0.5, 0.5])
+    rng = np.random.default_rng(42)
+    positives = rng.choice([1, 3], (100, 2), replace=True)
+    negatives = rng.choice([0, 2, 4], (100, 3), replace=True)
+
+    def delta(rows):
+        labels = original.num_bin.iloc[rows]
+        return roc_auc_score(labels, scenario.score.iloc[rows]) - roc_auc_score(
+            labels, original.score.iloc[rows]
+        )
+
+    draws = np.column_stack((positives, negatives))
+    expected = [delta(range(5)), *np.percentile([delta(rows) for rows in draws], [2.5, 97.5])]
+    actual = paired_auc_interval(original, scenario.iloc[::-1], n_repeats=100, seed=42)
+    np.testing.assert_allclose(actual, expected, atol=1e-14)
