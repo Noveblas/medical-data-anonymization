@@ -2,7 +2,8 @@
 
 Each function is registered as a terminal command in pyproject.toml
 ([project.scripts]). They only parse arguments and call the modules in
-src/anonml/, where the real logic lives. Implemented so far: anonml-eda, anonml-anonymize.
+src/anonml/, where the real logic lives. Implemented so far: anonml-eda,
+anonml-anonymize, anonml-attack.
 """
 from __future__ import annotations
 
@@ -67,9 +68,23 @@ def run_anonymization(argv=None) -> None:
 
 
 def run_attack(argv=None) -> None:
-    """Privacy attack on the anonymized data."""
-    _parse("Attack the anonymized dataset.", "configs/attack.yaml", argv)
-    raise NotImplementedError("TODO: attack")
+    """Phase 3: attack every anonymized / synthetic dataset (and the original as reference)."""
+    parser = argparse.ArgumentParser(description="Attack the anonymized datasets.")
+    parser.add_argument("--config", type=Path, default=Path("configs/attack.yaml"),
+                        help="YAML file with the parameters of this stage")
+    parser.add_argument("--author", default="team",
+                        help="name written in the 'author' column of results/experiments.csv")
+    args = parser.parse_args(argv)
+
+    from anonml.attacks.pipeline import run_attacks
+    from anonml.config import load_config
+    from anonml.utils.logging import get_logger
+
+    logger = get_logger()
+    cfg = load_config(args.config)
+    logger.info("Config: %s (released %s)", args.config, cfg["released"])
+    run_attacks(cfg, logger=logger, author=args.author)
+    logger.info("Attacks finished.")
 
 
 def run_utility(argv=None) -> None:
