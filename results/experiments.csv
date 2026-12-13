@@ -20,3 +20,39 @@ id,date,author,level,method,variant,min_group_size,seed,info_loss,reid_rate,dcr,
 19,2026-12-10,MarcosAldana,high,qwen_c,c,,42,,,2.655,0,,,attack (anonml-attack); people_copied=0; closer_to_train=0.692; mia_auc=0.481; mia_auc_std=0.018; acc_members=0.495; acc_non_members=0.391; gap=0.104; gap_se=0.080
 20,2026-12-10,MarcosAldana,high,qwen_a,a,,42,,,0.867,95,,,attack (anonml-attack); people_copied=7; closer_to_train=0.836; mia_auc=0.607; mia_auc_std=0.041; acc_members=0.495; acc_non_members=0.478; gap=0.017; gap_se=0.081
 21,2026-12-10,MarcosAldana,high,qwen_b,b,,42,,,2.031,0,,,attack (anonml-attack); people_copied=0; closer_to_train=0.584; mia_auc=0.553; mia_auc_std=0.019; acc_members=0.538; acc_non_members=0.543; gap=-0.006; gap_se=0.081
+prediction-original-dummy,2026-12-09,,,dummy,,,42,,,,,0.500000,,Cleveland original validation ROC-AUC; n=45; test reserved
+prediction-original-logistic,2026-12-09,,,logistic,,,42,,,,,0.912698,,Cleveland original validation ROC-AUC; n=45; test reserved
+prediction-original-forest,2026-12-09,,,forest,,,42,,,,,0.888889,,Cleveland original validation ROC-AUC; n=45; test reserved
+utility-test-original-dummy,2026-12-12,,,original,,,42,,,,,0.500000,,dummy; delivered Cleveland batch; test ROC-AUC; n=46
+utility-test-original-logistic,2026-12-12,,,original,,,42,,,,,0.948571,,logistic; delivered Cleveland batch; test ROC-AUC; n=46
+utility-test-original-forest,2026-12-12,,,original,,,42,,,,,0.952381,,forest; delivered Cleveland batch; test ROC-AUC; n=46
+utility-test-kmeans_k3-dummy,2026-12-12,,,kmeans_k3,,3,42,,,,,0.500000,0.500000,dummy; delivered Cleveland batch; test ROC-AUC; n=46
+utility-test-kmeans_k3-logistic,2026-12-12,,,kmeans_k3,,3,42,,,,,0.948571,0.942857,logistic; delivered Cleveland batch; test ROC-AUC; n=46
+utility-test-kmeans_k3-forest,2026-12-12,,,kmeans_k3,,3,42,,,,,0.952381,0.952381,forest; delivered Cleveland batch; test ROC-AUC; n=46
+utility-test-kmeans_k5-dummy,2026-12-12,,,kmeans_k5,,5,42,,,,,0.500000,0.500000,dummy; delivered Cleveland batch; test ROC-AUC; n=46
+utility-test-kmeans_k5-logistic,2026-12-12,,,kmeans_k5,,5,42,,,,,0.948571,0.940952,logistic; delivered Cleveland batch; test ROC-AUC; n=46
+utility-test-kmeans_k5-forest,2026-12-12,,,kmeans_k5,,5,42,,,,,0.952381,0.950476,forest; delivered Cleveland batch; test ROC-AUC; n=46
+utility-test-kmeans_k10-dummy,2026-12-12,,,kmeans_k10,,10,42,,,,,0.500000,0.500000,dummy; delivered Cleveland batch; test ROC-AUC; n=46
+utility-test-kmeans_k10-logistic,2026-12-12,,,kmeans_k10,,10,42,,,,,0.948571,0.948571,logistic; delivered Cleveland batch; test ROC-AUC; n=46
+utility-test-kmeans_k10-forest,2026-12-12,,,kmeans_k10,,10,42,,,,,0.952381,0.948571,forest; delivered Cleveland batch; test ROC-AUC; n=46
+utility-test-mdav_k3-dummy,2026-12-12,,,mdav_k3,,3,42,,,,,0.500000,0.500000,dummy; delivered Cleveland batch; test ROC-AUC; n=46
+utility-test-mdav_k3-logistic,2026-12-12,,,mdav_k3,,3,42,,,,,0.948571,0.946667,logistic; delivered Cleveland batch; test ROC-AUC; n=46
+utility-test-mdav_k3-forest,2026-12-12,,,mdav_k3,,3,42,,,,,0.952381,0.952381,forest; delivered Cleveland batch; test ROC-AUC; n=46
+utility-test-mdav_k5-dummy,2026-12-12,,,mdav_k5,,5,42,,,,,0.500000,0.500000,dummy; delivered Cleveland batch; test ROC-AUC; n=46
+utility-test-mdav_k5-logistic,2026-12-12,,,mdav_k5,,5,42,,,,,0.948571,0.942857,logistic; delivered Cleveland batch; test ROC-AUC; n=46
+utility-test-mdav_k5-forest,2026-12-12,,,mdav_k5,,5,42,,,,,0.952381,0.946667,forest; delivered Cleveland batch; test ROC-AUC; n=46
+utility-test-mdav_k10-dummy,2026-12-12,,,mdav_k10,,10,42,,,,,0.500000,0.500000,dummy; delivered Cleveland batch; test ROC-AUC; n=46
+utility-test-mdav_k10-logistic,2026-12-12,,,mdav_k10,,10,42,,,,,0.948571,0.952381,logistic; delivered Cleveland batch; test ROC-AUC; n=46
+utility-test-mdav_k10-forest,2026-12-12,,,mdav_k10,,10,42,,,,,0.952381,0.952381,forest; delivered Cleveland batch; test ROC-AUC; n=46
+utility-test-tabpfn-dummy,2026-12-12,,,tabpfn,,,42,,,,,0.500000,0.500000,dummy; delivered Cleveland batch; test ROC-AUC; n=46
+utility-test-tabpfn-logistic,2026-12-12,,,tabpfn,,,42,,,,,0.948571,0.921905,logistic; delivered Cleveland batch; test ROC-AUC; n=46
+utility-test-tabpfn-forest,2026-12-12,,,tabpfn,,,42,,,,,0.952381,0.950476,forest; delivered Cleveland batch; test ROC-AUC; n=46
+utility-test-qwen_a-dummy,2026-12-12,,,qwen_a,,,42,,,,,0.500000,0.500000,dummy; delivered Cleveland batch; test ROC-AUC; n=46
+utility-test-qwen_a-logistic,2026-12-12,,,qwen_a,,,42,,,,,0.948571,0.784762,logistic; delivered Cleveland batch; test ROC-AUC; n=46
+utility-test-qwen_a-forest,2026-12-12,,,qwen_a,,,42,,,,,0.952381,0.904762,forest; delivered Cleveland batch; test ROC-AUC; n=46
+utility-test-qwen_b-dummy,2026-12-12,,,qwen_b,,,42,,,,,0.500000,0.500000,dummy; delivered Cleveland batch; test ROC-AUC; n=46
+utility-test-qwen_b-logistic,2026-12-12,,,qwen_b,,,42,,,,,0.948571,0.819048,logistic; delivered Cleveland batch; test ROC-AUC; n=46
+utility-test-qwen_b-forest,2026-12-12,,,qwen_b,,,42,,,,,0.952381,0.813333,forest; delivered Cleveland batch; test ROC-AUC; n=46
+utility-test-qwen_c-dummy,2026-12-12,,,qwen_c,,,42,,,,,0.500000,0.500000,dummy; delivered Cleveland batch; test ROC-AUC; n=46
+utility-test-qwen_c-logistic,2026-12-12,,,qwen_c,,,42,,,,,0.948571,0.756190,logistic; delivered Cleveland batch; test ROC-AUC; n=46
+utility-test-qwen_c-forest,2026-12-12,,,qwen_c,,,42,,,,,0.952381,0.695238,forest; delivered Cleveland batch; test ROC-AUC; n=46

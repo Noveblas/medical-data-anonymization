@@ -1,8 +1,6 @@
-task: <<FILL: classification | regression>>
-baseline: logistic_regression
-model: random_forest
-cv_folds: 5
-metrics: [<<FILL: accuracy, f1, auc | rmse>>]
-scenarios: [train_original, train_anonymized]   # always test on original
-device: cpu
-seed: 42
+models:
+  dummy: {strategy: most_frequent}
+  logistic: {C: 1.0, l1_ratio: 0.0, solver: lbfgs, max_iter: 1000}
+  forest: {n_estimators: 200, max_depth: 5, min_samples_leaf: 3, random_state: 42}
+importance: {scoring: roc_auc, n_repeats: 30, random_state: 42}
+bootstrap: {n_repeats: 5000, seed: 42}
