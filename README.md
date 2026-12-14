@@ -64,6 +64,18 @@
 - **Run phase 3 (attacks):** `anonml-attack --author <your name>` (uses `configs/attack.yaml`; no GPU, a few seconds). It needs `data/processed/cleveland/train.csv` and `test.csv` and the released files in `data/anonymized/cleveland/` (from `anonml-anonymize`, or shared by the team). A missing release (e.g. `qwen_b.csv`) is skipped with a warning. Each release attacked appends one row to `results/experiments.csv` (`reid_rate`, `dcr`, `exact_copies`; the other metrics in `notes`).
   - Attacker model: knows the 5 real quasi-identifiers of a person (worst case). The test split is the control group of people who are not in the release.
 - **Other stages:** `anonml-utility`, `anonml-predict` and `anonml-all` exist but are not implemented yet.
+- **Second dataset (Ulianova, cardiovascular disease):** place `data/raw/cardio_train.csv` (see [`data/README.md`](data/README.md)) and run the same commands with the configs in `configs/ulianova/` (outputs go to `ulianova/` sub-folders, so nothing of Cleveland is overwritten). Same methods as Cleveland: K-means, MDAV, TabPFN and the three Qwen variants:
+  ```
+  anonml-eda --config configs/ulianova/data.yaml
+  anonml-anonymize --config configs/ulianova/anonymization.yaml --methods kmeans mdav --author <your name>
+  anonml-anonymize --config configs/ulianova/anonymization.yaml --methods tabpfn --author <your name>
+  anonml-anonymize --config configs/ulianova/anonymization.yaml --methods qwen_a --author <your name>
+  anonml-anonymize --config configs/ulianova/anonymization.yaml --methods qwen_b --author <your name>
+  anonml-anonymize --config configs/ulianova/anonymization.yaml --methods qwen_c --author <your name>
+  anonml-attack --config configs/ulianova/attack.yaml --author <your name>
+  python scripts/run_ulianova_utility.py --author <your name>
+  ```
+  The synthetic generators are the same as for Cleveland (GPU and `TABPFN_TOKEN` needed). Every method uses the same 4,000 train rows and releases 4,000 rows (the size of train, as for Cleveland). The generators work in batches of 500 rows (`batch_size` in `configs/ulianova/anonymization.yaml`), 8 batches each. Every batch is saved in `data/anonymized/ulianova/batches/` and reused by a later run with the same settings, so a stopped run continues where it stopped. The LoRA adapter of Ulianova is saved in `models/qwen3_lora_ulianova/` (Cleveland's stays in `models/qwen3_lora/`). Notes, timings and results: [`docs/ulianova_notes.md`](docs/ulianova_notes.md).
 - **Outputs of `anonml-eda`** (not committed, regenerate them with the command):
   - `data/processed/cleveland/` — `train.csv`, `val.csv`, `test.csv` (imputed) and `imputation.json`.
   - `results/tables/cleveland/` — profile, outliers, correlations, split summary, privacy metrics (CSV) and the validation report.

@@ -7,11 +7,14 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
+from anonml.config import binary_target
+
 
 def features(frame, cfg):
     """Select only configured medical predictors, keeping row_id as the index."""
     columns = cfg["numeric"] + cfg["categorical"]
-    if {"num", "num_bin", "row_id"}.intersection(columns):
+    # The raw target, the binary target (equal for Ulianova) and row_id are never predictors.
+    if {cfg["target"], binary_target(cfg), "row_id"}.intersection(columns):
         raise ValueError("Targets and row_id cannot be configured as predictors")
     if "row_id" in frame.columns:
         frame = frame.set_index("row_id")

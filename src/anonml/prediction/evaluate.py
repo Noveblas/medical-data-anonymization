@@ -15,6 +15,7 @@ from sklearn.metrics import (
     roc_auc_score,
 )
 
+from anonml.config import binary_target
 from anonml.eda.profiling import correlation_columns
 from anonml.prediction.models import features
 
@@ -22,7 +23,7 @@ from anonml.prediction.models import features
 def evaluate_split(models, frame, cfg, split):
     """Return one aggregate row per model; tn/fp/fn/tp encode its confusion matrix."""
     x = features(frame, cfg)
-    y = frame["num_bin"]
+    y = frame[binary_target(cfg)]  # 0/1 label column named in the data config
     rows = []
     for name, model in models.items():
         labels = model.predict(x)
@@ -53,7 +54,9 @@ def interpret_validation(models, val, cfg, settings):
     x = features(val, cfg)
     rows = []
     for name in ("logistic", "forest"):
-        scores = permutation_importance(models[name], x, val["num_bin"], **settings["importance"])
+        scores = permutation_importance(
+            models[name], x, val[binary_target(cfg)], **settings["importance"]
+        )
         rows.append(
             pd.DataFrame(
                 {
@@ -95,7 +98,7 @@ def grouped_importance(models, val, cfg, settings, groups):
     results = []
     if groups:
         x = features(val, cfg)
-        y = val["num_bin"]
+        y = val[binary_target(cfg)]
         repeats = settings["importance"]["n_repeats"]
         rng = np.random.default_rng(settings["importance"]["random_state"])
         permutations = [rng.permutation(len(x)) for _ in range(repeats)]
@@ -119,7 +122,7 @@ def grouped_importance(models, val, cfg, settings, groups):
 def validation_figures(models, val, cfg, importance):
     """Build validation confusion matrices, a common ROC plot and two importance plots."""
     figures = {}
-    x, y = features(val, cfg), val["num_bin"]
+    x, y = features(val, cfg), val[binary_target(cfg)]
     fig, roc = plt.subplots()
     figures["validation_roc"] = fig
     for name, model in models.items():

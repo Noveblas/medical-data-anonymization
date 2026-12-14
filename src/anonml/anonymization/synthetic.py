@@ -8,16 +8,17 @@ and DCR, distance to closest record).
 
 Data flow (shared by every generator):
 
-    train.csv (14 original columns, row_id NOT used)
+    train.csv (generated_columns: Cleveland the 14 original columns, Ulianova 12; row_id NOT used)
         --generator (e.g. tabpfn_generate)-->  raw rows with real codes
-        --postprocess-->  rounded like train (integers, decimals of oldpeak, no -0.0)
+        --postprocess-->  rounded like train (integers, decimals of e.g. oldpeak, no -0.0)
         --validate-->     invalid rows discarded (NaN, unknown codes, out of range)
         (repeat until n_samples valid rows or MAX_ATTEMPTS)  -> generate_valid_rows
-        --add_num_bin-->  num_bin recomputed from num (same rule as the EDA)
+        --add_num_bin-->  binary target recomputed from the target if the EDA adds one
+                          (Cleveland: num_bin from num; Ulianova: nothing, cardio is generated)
         --privacy_metrics / utility_metrics-->  how close to train / how similar
 
 Each generator is a function with the signature (train, data_cfg, n_samples, seed,
-**params) -> DataFrame with the 14 original columns in real codes, registered in the
+**params) -> DataFrame with the generated columns in real codes, registered in the
 pipeline: `tabpfn_generate` (medium level) and `qwen_generate` (high level, three
 variants of Qwen3-1.7B: c = column descriptions only, a = descriptions + 10 real
 example rows, b = after LoRA fine-tuning on train).
@@ -37,7 +38,7 @@ import numpy as np
 import pandas as pd
 
 from anonml.anonymization.base import fit_scaler, scale
-from anonml.config import output_dirs, resolve_path
+from anonml.config import binary_target, output_dirs, processed_columns, resolve_path
 from anonml.data.loader import file_sha256
 from anonml.data.preprocessing import binarize_target, whole_number_columns
 from anonml.utils.io import load_json, save_json, save_table
@@ -57,8 +58,19 @@ MAX_DECIMALS = 6
 
 
 def generated_columns(data_cfg: dict) -> list[str]:
-    """The 14 original columns (age ... num). row_id is not generated (not a real patient)."""
-    return list(data_cfg["columns"])
+    """Columns a generator writes: the columns of the processed train split as they are
+    after cleaning, without row_id and without the binary target when the EDA adds it.
+
+    - Dropped identifiers are not generated (Ulianova: `id`).
+    - Derived columns appear as they are after cleaning (Ulianova: age in years).
+    - A binary target added by the EDA (Cleveland: num_bin) is not generated; it is
+      recomputed from the target with add_num_bin. A target that is already binary
+      (Ulianova: cardio) is generated directly.
+    E.g. Cleveland: the 14 raw columns (age ... num); Ulianova: the 12 columns without id.
+    row_id is never generated (a synthetic record is not a real patient).
+    """
+    added = binary_target(data_cfg) if (data_cfg.get("binarize_target") or {}).get("enabled") else None
+    return [col for col in processed_columns(data_cfg) if col != added]
 
 
 # --- Common part: post-processing ------------------------------------------------------
@@ -125,7 +137,11 @@ def validate(
 
 
 def add_num_bin(rows: pd.DataFrame, data_cfg: dict) -> pd.DataFrame:
-    """Recompute the binary target (num_bin) from num, with the same rule as the EDA."""
+    """Recompute the binary target with the same rule as the EDA (Cleveland: num_bin from num).
+
+    If the config does not binarize the target (Ulianova: cardio is already 0/1), the
+    rows are returned unchanged.
+    """
     return binarize_target(rows, data_cfg)
 
 
@@ -135,8 +151,8 @@ def generate_valid_rows(
 ) -> tuple[pd.DataFrame, dict]:
     """Call a generator until there are n_samples valid rows (at most MAX_ATTEMPTS calls).
 
-    generate(train, data_cfg, n_samples, seed, **params) must return the 14 original
-    columns with real codes. Each call asks only for the rows still missing, with
+    generate(train, data_cfg, n_samples, seed, **params) must return the generated
+    columns (generated_columns) with real codes. Each call asks only for the rows still missing, with
     seed + attempt number (attempt 0 uses the seed itself), so a retry does not repeat
     the same rows. If fewer than n_samples rows are valid after MAX_ATTEMPTS calls,
     the valid ones are returned and a warning is logged (stats["n_valid"] shows it).
@@ -179,6 +195,67 @@ def generate_valid_rows(
     return rows, stats
 
 
+# Batch b uses the seed seed + BATCH_SEED_STEP * b. The step is larger than MAX_ATTEMPTS, so
+# the seeds of the attempts of one batch (seed + attempt) never repeat those of another batch.
+BATCH_SEED_STEP = 10
+
+
+def generate_in_batches(
+    generate, train: pd.DataFrame, data_cfg: dict, n_samples: int, seed: int,
+    batch_size: int, batch_dir: Path, name: str, logger: logging.Logger | None = None,
+    **params,
+) -> tuple[pd.DataFrame, dict]:
+    """Generate n_samples valid rows as several batches of batch_size rows (for big datasets).
+
+    Each batch is one call of generate_valid_rows with its own seed (seed + 10 * b), so
+    batch 0 gives exactly the rows of a single run with the same seed and size. Every batch
+    is saved to batch_dir as <name>_batch<b>.csv plus a .json with its settings and stats,
+    written LAST (an interrupted batch is never reused). A batch whose .json matches the
+    current settings (generator parameters, seed, size and SHA-256 of train.csv) is read
+    back instead of generated again: a long run can be stopped and continued, or extended
+    later with more batches, without repeating any batch.
+
+    Returns (all valid rows, stats). Counters (rows generated, discarded, attempts, seconds,
+    raw.attrs counters) are added up over the batches; n_batches and reused_batches are added.
+    """
+    log = logger or logging.getLogger("anonml")
+    batch_dir = Path(batch_dir)
+    batch_dir.mkdir(parents=True, exist_ok=True)
+    columns = generated_columns(data_cfg)
+    train_sha = file_sha256(output_dirs(data_cfg)["processed"] / "train.csv")
+    n_batches = math.ceil(n_samples / batch_size)
+    batches, totals, reused = [], {}, 0
+    for b in range(n_batches):
+        size = min(batch_size, n_samples - b * batch_size)
+        batch_seed = seed + BATCH_SEED_STEP * b
+        rows_path = batch_dir / f"{name}_batch{b}.csv"
+        meta_path = batch_dir / f"{name}_batch{b}.json"
+        settings = json.loads(json.dumps({"params": params, "seed": batch_seed, "n_rows": size,
+                                          "train_sha256": train_sha}))
+        saved = load_json(meta_path) if meta_path.exists() else None
+        if saved is not None and saved["settings"] == settings and rows_path.exists():
+            # Same types as train (the CSV does not keep them).
+            rows = pd.read_csv(rows_path)[columns].astype(train[columns].dtypes.to_dict())
+            stats = saved["stats"]
+            reused += 1
+            log.info("%s batch %d/%d: reused %s (%d rows)", name, b + 1, n_batches,
+                     rows_path.name, len(rows))
+        else:
+            log.info("%s batch %d/%d: generating %d rows (seed %d)", name, b + 1, n_batches,
+                     size, batch_seed)
+            rows, stats = generate_valid_rows(generate, train, data_cfg, size, batch_seed,
+                                              logger=log, **params)
+            save_table(rows, rows_path)
+            save_json({"settings": settings, "stats": stats}, meta_path)   # written last
+        batches.append(rows)
+        for key, value in stats.items():
+            totals[key] = totals.get(key, 0) + value
+    rows = pd.concat(batches, ignore_index=True)
+    totals["seconds"] = round(totals.get("seconds", 0), 1)
+    totals.update({"n_batches": n_batches, "reused_batches": reused})
+    return rows, totals
+
+
 # --- Common part: privacy and utility metrics -------------------------------------------
 
 def nearest_distances(
@@ -207,7 +284,7 @@ def nearest_distances(
 def dcr(synthetic: pd.DataFrame, train: pd.DataFrame, data_cfg: dict) -> tuple[np.ndarray, np.ndarray]:
     """DCR (distance to closest record) of every synthetic row, and the train reference.
 
-    The 14 original columns are scaled with the mean and std of TRAIN (z-scores, so
+    The generated columns (Cleveland: the 14 original ones) are scaled with the mean and std of TRAIN (z-scores, so
     chol does not dominate because of its units) and compared with the Euclidean
     distance. Returns:
       - synthetic_dcr: distance of each synthetic row to the closest train row;
@@ -226,7 +303,7 @@ def dcr(synthetic: pd.DataFrame, train: pd.DataFrame, data_cfg: dict) -> tuple[n
 
 
 def exact_copies(synthetic: pd.DataFrame, train: pd.DataFrame, data_cfg: dict) -> int:
-    """Number of synthetic rows identical to some train row in the 14 original columns."""
+    """Number of synthetic rows identical to some train row in the generated columns."""
     columns = generated_columns(data_cfg)
     real_rows = set(train[columns].astype(float).itertuples(index=False, name=None))
     return sum(row in real_rows for row in
@@ -258,7 +335,8 @@ def utility_metrics(
       - "numeric": mean and std of every numeric column in train and synthetic, and
         their differences (synthetic - train);
       - "categorical": % of records with each code, for the categorical columns and
-        the target (num), in train and synthetic, and the difference in points.
+        the target (Cleveland: num; Ulianova: cardio), in train and synthetic, and the
+        difference in points.
     Prediction with the synthetic data is measured later (feat/data-utility).
     """
     rows = []
@@ -320,7 +398,7 @@ def tabpfn_generate(
 ) -> pd.DataFrame:
     """Fit TabPFN's unsupervised model on train and sample n_samples new records.
 
-    Returns the 14 original columns with real codes, before rounding and validation
+    Returns the generated columns with real codes, before rounding and validation
     (generate_valid_rows does that). Arguments t and n_permutations are passed to
     TabPFN: t = sampling temperature (lower = less random); n_permutations = number
     of random orders of the conditioning columns whose predictions are averaged.
@@ -331,7 +409,7 @@ def tabpfn_generate(
     that uses train as context, and a value is sampled from the predicted distribution.
 
     Categorical columns: ours (data config) + the target, plus any column TabPFN itself
-    detects as categorical (<= 40 distinct values and > 10 rows per value: here `ca`).
+    detects as categorical (<= 40 distinct values and > 10 rows per value: in Cleveland `ca`).
     All of them are converted to indices 0..k-1 BEFORE fitting, because the classifier
     outputs indices and those generated indices are then used to predict the next
     columns; with the original codes in train (thal 3/6/7) they would be compared
@@ -416,8 +494,9 @@ def row_to_text(row, columns: list[str]) -> str:
 def parse_rows(text: str, columns: list[str]) -> tuple[list[dict], int]:
     """Read the patients written by the model. Returns (rows, number of unreadable lines).
 
-    Every non-empty line is read with PAIR_PATTERN. A line is a row if it has the 14
-    columns (in any order; extra words are ignored); otherwise it is counted as unreadable.
+    Every non-empty line is read with PAIR_PATTERN. A line is a row if it has all the
+    columns (Cleveland: 14; in any order; extra words are ignored); otherwise it is
+    counted as unreadable.
     """
     rows, unreadable = [], 0
     for line in text.splitlines():
@@ -435,8 +514,8 @@ def select_example_rows(train: pd.DataFrame, n: int, seed: int) -> tuple[pd.Data
     """The real train rows shown to variant (a), and their row_id.
 
     Deterministic (train.sample with a fixed seed), so the attack can compute the same
-    rows again; they are not saved to a file. The prompt only uses the 14 columns, never
-    row_id.
+    rows again; they are not saved to a file. The prompt only uses the generated columns,
+    never row_id.
     """
     rows = train.sample(n, random_state=seed)
     return rows, rows["row_id"].tolist()
@@ -565,7 +644,7 @@ def qwen_generate(
     Call i uses the seed seed * 1000 + i (seed is different in every attempt of
     generate_valid_rows, so no call repeats another one).
 
-    Returns the 14 columns with real codes, without rounding or validation (done by
+    Returns the generated columns with real codes, without rounding or validation (done by
     generate_valid_rows). raw.attrs has unparsed_lines and llm_calls. Rows read beyond
     n_samples in the last call are not used.
     """

@@ -1,0 +1,93 @@
+# Dataset configuration for the Cardiovascular Disease dataset (Ulianova, Kaggle).
+# Same keys as configs/data.yaml (Cleveland); see data/README.md for the columns.
+# The extra keys (derived, valid_ranges, drop_if, subsample) are optional and only
+# used by this dataset.
+
+name: ulianova                  # used to name the output sub-folders
+
+# --- Raw file -----------------------------------------------------------------
+raw_file: data/raw/cardio_train.csv
+columns: [id, age, gender, height, weight, ap_hi, ap_lo, cholesterol, gluc, smoke, alco, active, cardio]
+header: 0                       # 0 = the first row of the file holds the column names
+separator: ";"
+na_values: []                   # the file has no missing values
+
+# Checks done when the file is loaded (see data/README.md). Use null to skip one.
+expected:
+  rows: 70000
+  columns: 13
+  sha256: 21a705d23381b0dfd6a6416da701b490744f1fc3b47e9ff3db3968c420ffa10c
+
+# Valid codes of the coded columns (from data/README.md).
+allowed_values:
+  gender: [1, 2]                # 1 = woman, 2 = man
+  cholesterol: [1, 2, 3]        # 1 normal, 2 above normal, 3 well above normal
+  gluc: [1, 2, 3]
+  smoke: [0, 1]
+  alco: [0, 1]
+  active: [0, 1]
+  cardio: [0, 1]
+
+# --- Cleaning rules (applied in clean, before the split; nothing is learned from data) ---
+drop_identifiers: [id]          # patient id: a direct identifier, never released
+derived:                        # age is given in days: replace it by whole years
+  age: {from: age, divide_by: 365.25, floor: true}
+valid_ranges:                   # rows outside [low, high] are impossible values and are dropped
+  ap_hi: [80, 250]              # systolic blood pressure (mm Hg)
+  ap_lo: [40, 160]              # diastolic blood pressure (mm Hg)
+  height: [120, 220]            # cm
+  weight: [30, 200]             # kg
+drop_if:                        # rows where the comparison is true are dropped
+  - [ap_lo, ">", ap_hi]         # diastolic above systolic is impossible
+
+# Random subsample drawn after cleaning and BEFORE the split (docs/decisions.md):
+# 7,000 rows = 4,000 train + 1,500 val + 1,500 test. Every method (K-means, MDAV, TabPFN,
+# Qwen c / a / b) sees the same 4,000 train rows and releases 4,000 rows.
+subsample: {n: 7000, seed: 42, stratify: cardio}
+
+# --- Column roles -------------------------------------------------------------
+target: cardio                  # 1 = cardiovascular disease, 0 = no disease
+binarize_target:
+  enabled: false                # cardio is already 0/1
+
+quasi_identifiers: [age, gender, height, weight]
+sensitive: [cardio]
+numeric: [age, height, weight, ap_hi, ap_lo]
+categorical: [gender, cholesterol, gluc, smoke, alco, active]
+
+missing_strategy: {}            # no missing values
+
+# --- Split --------------------------------------------------------------------
+split: {train: 4000, val: 1500, test: 1500}   # numbers of rows (they add up to subsample n)
+stratify: cardio
+seed: 42
+
+# --- Text for the language-model generator (Qwen3) ---------------------------
+# Used in the prompts of variants (c) and (a). One line per generated column (no id).
+llm:
+  dataset_name: Cardiovascular Disease dataset
+  column_descriptions:
+    age: age in years
+    gender: 1 = female, 2 = male
+    height: height in cm
+    weight: weight in kg
+    ap_hi: systolic blood pressure in mm Hg
+    ap_lo: diastolic blood pressure in mm Hg
+    cholesterol: 1 = normal, 2 = above normal, 3 = well above normal
+    gluc: glucose, 1 = normal, 2 = above normal, 3 = well above normal
+    smoke: smoker (1 = yes, 0 = no)
+    alco: alcohol intake (1 = yes, 0 = no)
+    active: physical activity (1 = yes, 0 = no)
+    cardio: cardiovascular disease (1 = presence, 0 = absence)
+
+# --- EDA settings -------------------------------------------------------------
+eda:
+  iqr_factor: 1.5
+  k_values: [3, 5, 10]
+  figure_dpi: 150
+
+# --- Outputs (a sub-folder named `name` is created inside each one) -----------
+output:
+  processed_dir: data/processed
+  figures_dir: results/figures
+  tables_dir: results/tables

@@ -1,14 +1,18 @@
 """Record-linkage (re-identification) attack on microaggregated data.
 
 Attacker model ("prosecutor", the worst case):
-    - knows the REAL quasi-identifiers (age, sex, trestbps, chol, fbs) of a person,
-      e.g. from a check-up record or public information;
+    - knows the REAL quasi-identifiers of a person (the `quasi_identifiers` of the data
+      config, e.g. Cleveland: age, sex, trestbps, chol, fbs), e.g. from a check-up
+      record or public information;
     - knows that this person is in the released dataset.
 
 Attack, for every person (target) of the original train split:
     1. Put the QIs on a common scale with the mean and std of the original train
-       (the same z-scores used for anonymization; otherwise chol dominates).
+       (the same z-scores used for anonymization; otherwise the QI with the biggest
+       units, e.g. chol in Cleveland, dominates).
     2. Compute the Euclidean distance from the target to every released record.
+       The targets are processed in blocks of rows, so only a block x n matrix is in
+       memory at a time (the full n x n matrix needs ~1.5 GB for 7,000 people).
     3. The candidates are the released records at the minimum distance. After
        microaggregation all members of a group share their QIs, so the candidates
        are a whole group.
@@ -41,6 +45,7 @@ def linkage_attack(
     qi: list[str],
     id_col: str = "row_id",
     tol: float = 1e-9,
+    block_size: int = 500,
 ) -> pd.DataFrame:
     """Attack every record of `original` and return one row per target.
 
@@ -51,6 +56,8 @@ def linkage_attack(
         p_reid         probability of re-identifying the target (found / n_candidates)
         min_distance   distance (scaled QIs) to the closest released record
     `tol` decides when two distances count as equal (floating-point noise).
+    `block_size` is the number of targets processed at a time (memory only: the result
+    does not depend on it, every target is compared with ALL released records).
     """
     if set(original[id_col]) != set(released[id_col]):
         raise ValueError("original and released must contain the same row_id values")
@@ -61,19 +68,28 @@ def linkage_attack(
     mean, std = fit_scaler(X_orig)
     Z_orig, Z_rel = scale(X_orig, mean, std), scale(X_rel, mean, std)
 
-    # 2. Distance matrix: D[i, j] = distance from target i to released record j.
-    #    212 x 212 is small, so the whole matrix fits in memory.
-    D = np.sqrt(((Z_orig[:, None, :] - Z_rel[None, :, :]) ** 2).sum(axis=2))
-
-    # 3. Candidates: released records at the minimum distance of each target.
-    min_dist = D.min(axis=1)
-    candidates = D <= min_dist[:, None] + tol
-    n_candidates = candidates.sum(axis=1)
-
-    # 4. Ground truth (only for scoring): position of each target's own released record.
+    # Ground truth (only for scoring): position of each target's own released record.
     position = {rid: j for j, rid in enumerate(released[id_col].to_numpy())}
     own = np.array([position[rid] for rid in original[id_col].to_numpy()])
-    found = candidates[np.arange(len(original)), own]
+
+    n = len(original)
+    min_dist = np.empty(n)                 # filled block by block
+    n_candidates = np.empty(n, dtype=int)
+    found = np.empty(n, dtype=bool)
+    for start in range(0, n, block_size):
+        stop = min(start + block_size, n)
+        # 2. Distances of this block of targets: D[i, j] = distance from target
+        #    start + i to released record j (block_size x n numbers in memory).
+        D = np.sqrt(((Z_orig[start:stop, None, :] - Z_rel[None, :, :]) ** 2).sum(axis=2))
+
+        # 3. Candidates: released records at the minimum distance of each target.
+        block_min = D.min(axis=1)
+        candidates = D <= block_min[:, None] + tol
+        min_dist[start:stop] = block_min
+        n_candidates[start:stop] = candidates.sum(axis=1)
+
+        # 4. Is the target's own record among its candidates?
+        found[start:stop] = candidates[np.arange(stop - start), own[start:stop]]
 
     return pd.DataFrame({
         id_col: original[id_col].to_numpy(),

@@ -1,25 +1,28 @@
-"""Attribute-inference attack: guess the diagnosis (num_bin) from the quasi-identifiers.
+"""Attribute-inference attack: guess the diagnosis (binary target) from the quasi-identifiers.
 
-Attacker model: knows the real QIs (age, sex, trestbps, chol, fbs) of a person and
-wants to learn whether that person has heart disease. Re-identification is not
-needed: if all the records that look like the person have the same diagnosis, the
-attacker learns it anyway (the weak point of k-anonymity; l-diversity is about this).
+The target is the binary 0/1 column of the data config (anonml.config.binary_target):
+Cleveland: num_bin (heart disease), Ulianova: cardio (cardiovascular disease).
+
+Attacker model: knows the real QIs of a person (e.g. Cleveland: age, sex, trestbps,
+chol, fbs) and wants to learn whether that person has the disease. Re-identification
+is not needed: if all the records that look like the person have the same diagnosis,
+the attacker learns it anyway (the weak point of k-anonymity; l-diversity is about this).
 
 Attack (the same for microaggregated and synthetic data):
     a k-NN classifier on the QIs (scaled with the mean and std of the original train)
-    is fitted on the RELEASED data and predicts num_bin for real people.
+    is fitted on the RELEASED data and predicts the target for real people.
 
 The key comparison:
     members      people of the original train (their data was used to build the release)
     non-members  people of the test split (never used)
     - accuracy on members ~ accuracy on non-members: the attacker only learns a general
-      trend of the population ("older people with high chol are more often ill").
+      trend of the population ("older people are more often ill").
       That is the utility of the data, not a leak about specific people.
     - accuracy on members > non-members (gap > 0): the release reveals the diagnosis
       of the people who are in it.
 The baseline is always predicting the most frequent class of the released data.
 
-The test split is small (46 people), so the accuracies are noisy. gap_se is the
+A small test split (e.g. Cleveland: 46 people) gives noisy accuracies. gap_se is the
 standard error of the gap (binomial approximation, sqrt(p(1-p)/n) for each accuracy):
 a gap smaller than about 2 * gap_se is not conclusive.
 
@@ -44,7 +47,11 @@ def attribute_inference_attack(
     target: str = "num_bin",
     n_neighbors: int = 5,
 ) -> dict:
-    """Fit k-NN on the released data and measure its accuracy on members and non-members."""
+    """Fit k-NN on the released data and measure its accuracy on members and non-members.
+
+    target: binary column to guess. The pipeline passes binary_target(data_cfg); the
+    default is the Cleveland name.
+    """
     mean, std = fit_scaler(train[qi].to_numpy(dtype=float))   # scaling learned on train
 
     def z(df: pd.DataFrame) -> np.ndarray:
@@ -74,7 +81,7 @@ def homogeneous_groups(released: pd.DataFrame, labels: np.ndarray, target: str =
     """How many microaggregation groups have a single value of the sensitive attribute.
 
     For a person in such a group, knowing the group is knowing the diagnosis
-    (the group is not 2-diverse).
+    (the group is not 2-diverse). target: as in attribute_inference_attack.
     """
     n_values = released[target].groupby(labels).nunique()
     sizes = pd.Series(labels).value_counts()
