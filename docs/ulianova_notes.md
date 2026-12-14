@@ -126,3 +126,6 @@ TODO (fill in while running: errors, out-of-memory, rows rejected by validation,
   non-QI columns identical to train, `row_id` kept).
 - `tabpfn`: 4,000 valid rows (0 discarded), no `id` column, codes inside `allowed_values`.
   First batch 65 s, total 479 s (8.0 min).
+- `qwen_b`: LoRA retrained (3 epochs, 621 s), 4,000 valid rows (0 discarded), no `id` column,
+  codes inside `allowed_values`. First batch about 5.3 min of generation (15.8 min including
+  the LoRA training), total 3162 s (52.7 min).
