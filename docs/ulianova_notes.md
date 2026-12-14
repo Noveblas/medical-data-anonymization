@@ -124,3 +124,5 @@ TODO (fill in while running: errors, out-of-memory, rows rejected by validation,
   with a `cardio` share of 0.495 in the three parts.
 - Microaggregation: 6 files checked (4,000 rows, every QI combination at least k times,
   non-QI columns identical to train, `row_id` kept).
+- `tabpfn`: 4,000 valid rows (0 discarded), no `id` column, codes inside `allowed_values`.
+  First batch 65 s, total 479 s (8.0 min).

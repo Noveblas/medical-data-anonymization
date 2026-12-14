@@ -62,3 +62,4 @@ utility-test-qwen_c-forest,2026-12-12,,,qwen_c,,,42,,,,,0.952381,0.695238,forest
 61,2026-12-14,Noveblas,basic,mdav,,3,,0.933,,,,,,IL = 100*SSE/SST on scaled QIs (%); observed_k=3; groups=1333; output=mdav_k3.csv
 62,2026-12-14,Noveblas,basic,mdav,,5,,1.775,,,,,,IL = 100*SSE/SST on scaled QIs (%); observed_k=5; groups=800; output=mdav_k5.csv
 63,2026-12-14,Noveblas,basic,mdav,,10,,3.303,,,,,,IL = 100*SSE/SST on scaled QIs (%); observed_k=10; groups=400; output=mdav_k10.csv
+64,2026-12-14,Noveblas,medium,tabpfn,,,42,,,1.264,0,,,"DCR = mean distance to closest train record, 12 columns scaled with train; train-train reference DCR=0.834; rows=4000; generated=4000; discarded=0; attempts=8; time=479 s; duplicated_rows=0; n_batches=8; reused_batches=0; batch_size=500; t=1.0; n_permutations=3; output=tabpfn.csv"
