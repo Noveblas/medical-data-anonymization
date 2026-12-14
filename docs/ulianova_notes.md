@@ -100,3 +100,25 @@ TODO (fill in while running: errors, out-of-memory, rows rejected by validation,
 ## Questions for Marco
 
 - TODO
+
+## Decisions taken by Claude Code
+
+- **Previous outputs backed up before overwriting.** This computer already had Ulianova
+  outputs from the earlier run on `feat/ulianova` (other settings: 7,000 train rows, LoRA of
+  1 epoch). They are not versioned, so they were copied to
+  `data/external/ulianova_previous_run/` (ignored by git). Reason: they could not be
+  recovered after being overwritten. None of them is reused: `train.csv` changed, so their
+  batches and LoRA adapter do not match and are generated again.
+- **Commits made by Claude Code.** The run prompt asks for them, which replaces the earlier
+  preference of only proposing commit messages for this run.
+- **Environment activated by setting `PATH`** (the shell had no `conda` command). A first
+  `pytest` run with `Library\bin` missing crashed inside `numpy.linalg.svd` (Windows DLL
+  error `0xc06d007f`); with the full `conda activate` entries it passed. No code changed.
+- **A commit after each step, even when the step only produces ignored files** (data and
+  tables are not versioned): the commit records the step in these notes.
+
+## Run log
+
+- Tests before the run: 231 passed, 2 skipped (the slow tests of the real TabPFN and Qwen3).
+- EDA: 70,000 raw rows, 68,586 after cleaning, 7,000 sampled; split 4,000 / 1,500 / 1,500
+  with a `cardio` share of 0.495 in the three parts.
