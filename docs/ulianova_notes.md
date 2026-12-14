@@ -122,3 +122,5 @@ TODO (fill in while running: errors, out-of-memory, rows rejected by validation,
 - Tests before the run: 231 passed, 2 skipped (the slow tests of the real TabPFN and Qwen3).
 - EDA: 70,000 raw rows, 68,586 after cleaning, 7,000 sampled; split 4,000 / 1,500 / 1,500
   with a `cardio` share of 0.495 in the three parts.
+- Microaggregation: 6 files checked (4,000 rows, every QI combination at least k times,
+  non-QI columns identical to train, `row_id` kept).

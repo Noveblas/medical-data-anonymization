@@ -56,3 +56,9 @@ utility-test-qwen_b-forest,2026-12-12,,,qwen_b,,,42,,,,,0.952381,0.813333,forest
 utility-test-qwen_c-dummy,2026-12-12,,,qwen_c,,,42,,,,,0.500000,0.500000,dummy; delivered Cleveland batch; test ROC-AUC; n=46
 utility-test-qwen_c-logistic,2026-12-12,,,qwen_c,,,42,,,,,0.948571,0.756190,logistic; delivered Cleveland batch; test ROC-AUC; n=46
 utility-test-qwen_c-forest,2026-12-12,,,qwen_c,,,42,,,,,0.952381,0.695238,forest; delivered Cleveland batch; test ROC-AUC; n=46
+58,2026-12-14,Noveblas,basic,kmeans,,3,42,1.236,,,,,,IL = 100*SSE/SST on scaled QIs (%); observed_k=3; groups=840; output=kmeans_k3.csv
+59,2026-12-14,Noveblas,basic,kmeans,,5,42,2.199,,,,,,IL = 100*SSE/SST on scaled QIs (%); observed_k=5; groups=486; output=kmeans_k5.csv
+60,2026-12-14,Noveblas,basic,kmeans,,10,42,3.968,,,,,,IL = 100*SSE/SST on scaled QIs (%); observed_k=10; groups=244; output=kmeans_k10.csv
+61,2026-12-14,Noveblas,basic,mdav,,3,,0.933,,,,,,IL = 100*SSE/SST on scaled QIs (%); observed_k=3; groups=1333; output=mdav_k3.csv
+62,2026-12-14,Noveblas,basic,mdav,,5,,1.775,,,,,,IL = 100*SSE/SST on scaled QIs (%); observed_k=5; groups=800; output=mdav_k5.csv
+63,2026-12-14,Noveblas,basic,mdav,,10,,3.303,,,,,,IL = 100*SSE/SST on scaled QIs (%); observed_k=10; groups=400; output=mdav_k10.csv
