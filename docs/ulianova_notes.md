@@ -4,8 +4,8 @@ Second dataset: Cardiovascular Disease (Ulianova, Kaggle), `data/raw/cardio_trai
 Same exercise as Cleveland, with every method on the same 4,000 train rows and every
 release of 4,000 rows, so differences come from the method and not from the size.
 
-> **Status:** code, configs and tests are written; the pipeline has **not been run yet**.
-> Every `TODO` below is filled in by whoever runs it (GPU machine).
+> **Status:** the whole pipeline was run on 2026-12-14 / 15 on an RTX 5070 (EDA,
+> 6 microaggregated releases, 4 synthetic releases, attacks and utility). Results below.
 
 Settings: `configs/ulianova/*.yaml`. Decisions and reasons: [`decisions.md`](decisions.md).
 
@@ -55,16 +55,22 @@ on Ulianova. Leave it as `"configs"` when committing.
 
 ## Hardware and run times
 
-GPU used: TODO
+GPU used: NVIDIA GeForce RTX 5070 (11.9 GB visible to PyTorch 2.11.0, CUDA 12.8).
 
-Reference times measured on an RTX 5070 (for planning):
+Reference times are the ones measured on an RTX 5070 before the run (for planning):
 
 | Order | Method | Reference time | First batch (real) | Total (real) |
 | --- | --- | ---: | ---: | ---: |
-| 1 | `tabpfn` (8 batches) | ~2 min per batch, ~15 min | TODO | TODO |
-| 2 | `qwen_b` (LoRA 3 epochs + 8 batches) | LoRA ~10 min + ~5 min per batch, ~50 min | TODO | TODO |
-| 3 | `qwen_a` (8 batches) | ~18 min per batch, ~2.4 h | TODO | TODO |
-| 4 | `qwen_c` (8 batches) | ~18 min per batch, ~2.4 h | TODO | TODO |
+| 1 | `tabpfn` (8 batches) | ~2 min per batch, ~15 min | 65 s | 8.0 min |
+| 2 | `qwen_b` (LoRA 3 epochs + 8 batches) | LoRA ~10 min + ~5 min per batch, ~50 min | 15.8 min (LoRA 10.5 min + 5.3 min) | 52.7 min |
+| 3 | `qwen_a` (8 batches) | ~18 min per batch, ~2.4 h | 18.5 min (alone) | 3.0 h |
+| 4 | `qwen_c` (8 batches) | ~18 min per batch, ~2.4 h | 25.5 min (in parallel) | 3.2 h |
+
+**Qwen (a) and (c) in parallel: yes.** `qwen_c` was started when the first batch of `qwen_a`
+ended. The next `qwen_a` batch took 23.0 min instead of 18.5 min (+24 %, below the 60 % limit),
+with about 9.3 GB of GPU memory in use. Both variants finished 3 h 29 min after `qwen_a`
+started. One after the other they would have taken about 4 h 52 min (estimate: 8 x 18.5 min +
+8 x 18.0 min, from the batches that ran alone), so the gain was about 1 h 20 min.
 
 ## Results: microaggregation
 
@@ -72,13 +78,13 @@ Tables: `results/tables/ulianova/`. ROC-AUC on the real test (1,500 rows); delta
 
 | Release | IL % | Groups | Linkage re-identification | Attr. inference train | Attr. inference test | Gap | ROC-AUC logistic (Δ) | ROC-AUC forest (Δ) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| original | – | – | TODO | TODO | TODO | TODO | TODO | TODO |
-| kmeans_k3 | TODO | TODO | TODO | TODO | TODO | TODO | TODO | TODO |
-| kmeans_k5 | TODO | TODO | TODO | TODO | TODO | TODO | TODO | TODO |
-| kmeans_k10 | TODO | TODO | TODO | TODO | TODO | TODO | TODO | TODO |
-| mdav_k3 | TODO | TODO | TODO | TODO | TODO | TODO | TODO | TODO |
-| mdav_k5 | TODO | TODO | TODO | TODO | TODO | TODO | TODO | TODO |
-| mdav_k10 | TODO | TODO | TODO | TODO | TODO | TODO | TODO | TODO |
+| original | – | – | 0.928 | 0.724 | 0.578 | +0.146 | 0.805 (0.000) | 0.808 (0.000) |
+| kmeans_k3 | 1.24 | 840 | 0.206 | 0.703 | 0.602 | +0.101 | 0.805 (0.000) | 0.808 (0.000) |
+| kmeans_k5 | 2.20 | 486 | 0.116 | 0.666 | 0.581 | +0.085 | 0.805 (0.000) | 0.807 (−0.001) |
+| kmeans_k10 | 3.97 | 244 | 0.057 | 0.613 | 0.608 | +0.005 | 0.805 (0.000) | 0.807 (0.000) |
+| mdav_k3 | 0.93 | 1333 | 0.289 | 0.712 | 0.578 | +0.134 | 0.805 (0.000) | 0.808 (+0.001) |
+| mdav_k5 | 1.77 | 800 | 0.164 | 0.690 | 0.588 | +0.102 | 0.805 (0.000) | 0.808 (0.000) |
+| mdav_k10 | 3.30 | 400 | 0.080 | 0.630 | 0.575 | +0.056 | 0.805 (0.000) | 0.808 (+0.001) |
 
 ## Results: generators
 
@@ -87,19 +93,34 @@ Membership inference AUC: mean ± std over 5 repetitions.
 
 | Release | Rows | Exact copies (n, %) | Duplicate rows (n, %) | DCR mean / median | DCR train vs test | MIA AUC | Attr. inference (train / test / gap) | ROC-AUC (Δ, 95 % bootstrap CI) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| train (reference) | 4,000 | – | TODO | TODO | – | – | TODO | TODO |
-| tabpfn | TODO | TODO | TODO | TODO | TODO | TODO | TODO | TODO |
-| qwen_c | TODO | TODO | TODO | TODO | TODO | TODO | TODO | TODO |
-| qwen_a | TODO | TODO | TODO | TODO | TODO | TODO | TODO | TODO |
-| qwen_b | TODO | TODO | TODO | TODO | TODO | TODO | TODO | TODO |
+| train (reference) | 4,000 | – | 19, 0.5 % | 0.834 / 0.681 | – | – | 0.724 / 0.578 / +0.146 | LR 0.805; RF 0.808 |
+| tabpfn | 4,000 | 0, 0.0 % | 0, 0.0 % | 1.264 / 1.023 | 1.471 vs 1.485 | 0.513 ± 0.002 | 0.570 / 0.571 / −0.001 | LR 0.800 (−0.005 [−0.008, −0.001]); RF 0.805 (−0.003 [−0.008, +0.003]) |
+| qwen_c | 4,000 | 0, 0.0 % | 3,798, 95.0 % | 1.963 / 1.920 | 2.113 vs 2.112 | 0.510 ± 0.005 | 0.513 / 0.511 / +0.002 | LR 0.556 (−0.249 [−0.279, −0.217]); RF 0.433 (−0.374 [−0.412, −0.336]) |
+| qwen_a | 4,000 | 0, 0.0 % | 3,724, 93.1 % | 1.113 / 0.763 | 1.250 vs 1.245 | 0.513 ± 0.002 | 0.526 / 0.536 / −0.010 | LR 0.768 (−0.037 [−0.051, −0.023]); RF 0.710 (−0.097 [−0.119, −0.076]) |
+| qwen_b | 4,000 | 112, 2.8 % | 529, 13.2 % | 0.283 / 0.252 | 0.387 vs 0.399 | 0.510 ± 0.001 | 0.587 / 0.586 / +0.001 | LR 0.800 (−0.005 [−0.010, +0.001]); RF 0.788 (−0.019 [−0.027, −0.012]) |
 
 ## Problems found
 
-TODO (fill in while running: errors, out-of-memory, rows rejected by validation, ...).
+- **No errors, no out-of-memory and no rejected rows** in the pipeline: every generator
+  produced 4,000 valid rows from 4,000 generated, and every file passed the checks.
+- **Tests crashed once because of the shell setup**, not the code (see the decisions below).
+- **Qwen3 (c) and (a) have very little variety.** Only 202 (c) and 276 (a) distinct rows out of
+  4,000, and `cardio` = 1 in 11.7 % (c) and 6.3 % (a) against 49.5 % in train. The settings were
+  not changed (the prompt and the sampling are part of the method). It explains their low
+  utility, so it belongs in the error analysis.
+- **Qwen3 (b) copies real records:** 112 rows (2.8 %) equal to a train row (86 train people),
+  529 duplicated rows, `cardio` = 1 in 28.7 %. Treat `qwen_b.csv` as patient data. 45 of its
+  rows also equal a test row and the membership inference AUC is 0.510.
+- **LoRA validation loss is lowest after the first epoch** (0.494, then 0.515 and 0.519). The
+  3 fixed epochs were kept, as configured (`results/tables/ulianova/qwen_lora_loss.csv`).
+- **Leftovers of the earlier run** are still in `data/anonymized/ulianova/`: `tabpfn_1000.csv`
+  and `batches/tabpfn_batch8` to `13`. Nothing in this run reads them.
 
 ## Questions for Marco
 
-- TODO
+- Can the leftovers of the earlier run be deleted (`data/anonymized/ulianova/tabpfn_1000.csv`,
+  `batches/tabpfn_batch8` to `13` and, once you do not need it, the backup
+  `data/external/ulianova_previous_run/`)? They were kept.
 
 ## Decisions taken by Claude Code
 
@@ -114,6 +135,11 @@ TODO (fill in while running: errors, out-of-memory, rows rejected by validation,
 - **Environment activated by setting `PATH`** (the shell had no `conda` command). A first
   `pytest` run with `Library\bin` missing crashed inside `numpy.linalg.svd` (Windows DLL
   error `0xc06d007f`); with the full `conda activate` entries it passed. No code changed.
+- **No question was asked during the run** and nothing in `configs/ulianova/` was changed.
+- **Decisions rows dated 2026-12-14**, like the other Ulianova rows (the code they describe
+  was written then).
+- **Notebook check:** temporary copies of 01-04 were executed outside the repository with
+  `CONFIG_DIR = "configs/ulianova"`; `train.csv` and `experiments.csv` did not change.
 - **A commit after each step, even when the step only produces ignored files** (data and
   tables are not versioned): the commit records the step in these notes.
 
@@ -135,3 +161,7 @@ TODO (fill in while running: errors, out-of-memory, rows rejected by validation,
 - `qwen_c`: 4,000 valid rows (0 discarded), no `id` column, codes inside `allowed_values`.
   Started right after the first batch of `qwen_a`; first batch 25.5 min in parallel, last batch
   (alone) 18.0 min. Total 11433 s (3.2 h).
+- Attacks: original train and the 10 releases. Utility: 33 rows added to `experiments.csv`.
+- Final checks: `train.csv` and the 10 released files have exactly 4,000 rows; notebooks 01-04
+  run without errors on Ulianova.
+- Tests after the run: 231 passed, 2 skipped (same as before).

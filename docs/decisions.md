@@ -66,3 +66,5 @@ Examples of real patients:
 | 2026-12-14 | Every Ulianova method releases 4,000 rows (= size of train) | Differences in the tables and figures then come from the method, not from the size of the release | Team |
 | 2026-12-14 | Generators run in batches of 500 rows, each saved and reused | A stopped run (e.g. out of time or GPU memory) continues where it stopped instead of starting again | Team |
 | 2026-12-14 | Ulianova attacks and utility on the 10 releases (`kmeans_k3/5/10`, `mdav_k3/5/10`, `tabpfn`, `qwen_c`, `qwen_a`, `qwen_b`) plus the original train as reference | Same evaluation as Cleveland, so privacy and utility are measured for every method | Team |
+| 2026-12-14 | Linkage attack computed in blocks of 500 people instead of with the full n x n distance matrix | The result is identical (checked by a test) and it needs much less memory | Team |
+| 2026-12-14 | Groups of a microaggregated release are rebuilt from the numeric AND the categorical QIs | In MDAV two groups can have the same mean age, height and weight but a different gender, and an attacker cannot tell apart two groups with identical QIs. Nothing changes in Cleveland | Team |
