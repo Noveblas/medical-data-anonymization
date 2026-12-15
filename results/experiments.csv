@@ -77,3 +77,36 @@ utility-test-qwen_c-forest,2026-12-12,,,qwen_c,,,42,,,,,0.952381,0.695238,forest
 76,2026-12-15,Noveblas,high,qwen_c,c,,42,,,1.963,0,,,attack (anonml-attack); people_copied=0; closer_to_train=0.551; mia_auc=0.510; mia_auc_std=0.005; acc_members=0.513; acc_non_members=0.511; gap=0.002; gap_se=0.015
 77,2026-12-15,Noveblas,high,qwen_a,a,,42,,,1.113,0,,,attack (anonml-attack); people_copied=0; closer_to_train=0.485; mia_auc=0.513; mia_auc_std=0.002; acc_members=0.526; acc_non_members=0.536; gap=-0.010; gap_se=0.015
 78,2026-12-15,Noveblas,high,qwen_b,b,,42,,,0.283,112,,,attack (anonml-attack); people_copied=86; closer_to_train=0.531; mia_auc=0.510; mia_auc_std=0.001; acc_members=0.587; acc_non_members=0.586; gap=0.001; gap_se=0.015
+79,2026-12-15,Noveblas,reference,original,,,42,,,,,0.500000,,utility (run_comparison); dummy; ulianova; test ROC-AUC; n=1500
+80,2026-12-15,Noveblas,reference,original,,,42,,,,,0.804959,,utility (run_comparison); logistic; ulianova; test ROC-AUC; n=1500
+81,2026-12-15,Noveblas,reference,original,,,42,,,,,0.807619,,utility (run_comparison); forest; ulianova; test ROC-AUC; n=1500
+82,2026-12-15,Noveblas,basic,kmeans,,3,42,,,,,0.500000,0.500000,utility (run_comparison); dummy; ulianova; test ROC-AUC; n=1500
+83,2026-12-15,Noveblas,basic,kmeans,,3,42,,,,,0.804959,0.804847,utility (run_comparison); logistic; ulianova; test ROC-AUC; n=1500
+84,2026-12-15,Noveblas,basic,kmeans,,3,42,,,,,0.807619,0.807769,utility (run_comparison); forest; ulianova; test ROC-AUC; n=1500
+85,2026-12-15,Noveblas,basic,kmeans,,5,42,,,,,0.500000,0.500000,utility (run_comparison); dummy; ulianova; test ROC-AUC; n=1500
+86,2026-12-15,Noveblas,basic,kmeans,,5,42,,,,,0.804959,0.805027,utility (run_comparison); logistic; ulianova; test ROC-AUC; n=1500
+87,2026-12-15,Noveblas,basic,kmeans,,5,42,,,,,0.807619,0.806773,utility (run_comparison); forest; ulianova; test ROC-AUC; n=1500
+88,2026-12-15,Noveblas,basic,kmeans,,10,42,,,,,0.500000,0.500000,utility (run_comparison); dummy; ulianova; test ROC-AUC; n=1500
+89,2026-12-15,Noveblas,basic,kmeans,,10,42,,,,,0.804959,0.805148,utility (run_comparison); logistic; ulianova; test ROC-AUC; n=1500
+90,2026-12-15,Noveblas,basic,kmeans,,10,42,,,,,0.807619,0.807333,utility (run_comparison); forest; ulianova; test ROC-AUC; n=1500
+91,2026-12-15,Noveblas,basic,mdav,,3,42,,,,,0.500000,0.500000,utility (run_comparison); dummy; ulianova; test ROC-AUC; n=1500
+92,2026-12-15,Noveblas,basic,mdav,,3,42,,,,,0.804959,0.805087,utility (run_comparison); logistic; ulianova; test ROC-AUC; n=1500
+93,2026-12-15,Noveblas,basic,mdav,,3,42,,,,,0.807619,0.808413,utility (run_comparison); forest; ulianova; test ROC-AUC; n=1500
+94,2026-12-15,Noveblas,basic,mdav,,5,42,,,,,0.500000,0.500000,utility (run_comparison); dummy; ulianova; test ROC-AUC; n=1500
+95,2026-12-15,Noveblas,basic,mdav,,5,42,,,,,0.804959,0.805075,utility (run_comparison); logistic; ulianova; test ROC-AUC; n=1500
+96,2026-12-15,Noveblas,basic,mdav,,5,42,,,,,0.807619,0.808000,utility (run_comparison); forest; ulianova; test ROC-AUC; n=1500
+97,2026-12-15,Noveblas,basic,mdav,,10,42,,,,,0.500000,0.500000,utility (run_comparison); dummy; ulianova; test ROC-AUC; n=1500
+98,2026-12-15,Noveblas,basic,mdav,,10,42,,,,,0.804959,0.804746,utility (run_comparison); logistic; ulianova; test ROC-AUC; n=1500
+99,2026-12-15,Noveblas,basic,mdav,,10,42,,,,,0.807619,0.808189,utility (run_comparison); forest; ulianova; test ROC-AUC; n=1500
+100,2026-12-15,Noveblas,medium,tabpfn,,,42,,,,,0.500000,0.500000,utility (run_comparison); dummy; ulianova; test ROC-AUC; n=1500
+101,2026-12-15,Noveblas,medium,tabpfn,,,42,,,,,0.804959,0.800340,utility (run_comparison); logistic; ulianova; test ROC-AUC; n=1500
+102,2026-12-15,Noveblas,medium,tabpfn,,,42,,,,,0.807619,0.805005,utility (run_comparison); forest; ulianova; test ROC-AUC; n=1500
+103,2026-12-15,Noveblas,high,qwen_c,c,,42,,,,,0.500000,0.500000,utility (run_comparison); dummy; ulianova; test ROC-AUC; n=1500
+104,2026-12-15,Noveblas,high,qwen_c,c,,42,,,,,0.804959,0.556353,utility (run_comparison); logistic; ulianova; test ROC-AUC; n=1500
+105,2026-12-15,Noveblas,high,qwen_c,c,,42,,,,,0.807619,0.433371,utility (run_comparison); forest; ulianova; test ROC-AUC; n=1500
+106,2026-12-15,Noveblas,high,qwen_a,a,,42,,,,,0.500000,0.500000,utility (run_comparison); dummy; ulianova; test ROC-AUC; n=1500
+107,2026-12-15,Noveblas,high,qwen_a,a,,42,,,,,0.804959,0.768102,utility (run_comparison); logistic; ulianova; test ROC-AUC; n=1500
+108,2026-12-15,Noveblas,high,qwen_a,a,,42,,,,,0.807619,0.710129,utility (run_comparison); forest; ulianova; test ROC-AUC; n=1500
+109,2026-12-15,Noveblas,high,qwen_b,b,,42,,,,,0.500000,0.500000,utility (run_comparison); dummy; ulianova; test ROC-AUC; n=1500
+110,2026-12-15,Noveblas,high,qwen_b,b,,42,,,,,0.804959,0.800303,utility (run_comparison); logistic; ulianova; test ROC-AUC; n=1500
+111,2026-12-15,Noveblas,high,qwen_b,b,,42,,,,,0.807619,0.788157,utility (run_comparison); forest; ulianova; test ROC-AUC; n=1500
