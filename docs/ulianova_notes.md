@@ -132,3 +132,6 @@ TODO (fill in while running: errors, out-of-memory, rows rejected by validation,
 - `qwen_a`: 4,000 valid rows (0 discarded), no `id` column, codes inside `allowed_values`.
   First batch (alone) 18.5 min, second batch (with `qwen_c` in parallel) 23.0 min (+24 %,
   below the 60 % limit, so both were kept running). Total 10816 s (3.0 h).
+- `qwen_c`: 4,000 valid rows (0 discarded), no `id` column, codes inside `allowed_values`.
+  Started right after the first batch of `qwen_a`; first batch 25.5 min in parallel, last batch
+  (alone) 18.0 min. Total 11433 s (3.2 h).
