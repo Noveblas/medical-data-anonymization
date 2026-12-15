@@ -129,3 +129,6 @@ TODO (fill in while running: errors, out-of-memory, rows rejected by validation,
 - `qwen_b`: LoRA retrained (3 epochs, 621 s), 4,000 valid rows (0 discarded), no `id` column,
   codes inside `allowed_values`. First batch about 5.3 min of generation (15.8 min including
   the LoRA training), total 3162 s (52.7 min).
+- `qwen_a`: 4,000 valid rows (0 discarded), no `id` column, codes inside `allowed_values`.
+  First batch (alone) 18.5 min, second batch (with `qwen_c` in parallel) 23.0 min (+24 %,
+  below the 60 % limit, so both were kept running). Total 10816 s (3.0 h).
