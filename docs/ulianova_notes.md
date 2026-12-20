@@ -108,9 +108,15 @@ Membership inference AUC: mean ± std over 5 repetitions.
   4,000, and `cardio` = 1 in 11.7 % (c) and 6.3 % (a) against 49.5 % in train. The settings were
   not changed (the prompt and the sampling are part of the method). It explains their low
   utility, so it belongs in the error analysis.
-- **Qwen3 (b) copies real records:** 112 rows (2.8 %) equal to a train row (86 train people),
-  529 duplicated rows, `cardio` = 1 in 28.7 %. Treat `qwen_b.csv` as patient data. 45 of its
-  rows also equal a test row and the membership inference AUC is 0.510.
+- **Qwen3 (b) matches real records by chance, not by memorization:** 112 of its 4,000 rows
+  (2.8 %) equal a train row (86 train people), but it matches unseen people at the same rate.
+  With reference sets of the same size (1,500 rows), the matches are: random train subsample
+  45.5 on average (31-56 over 20 draws), test 45, validation 55, and 42.4 (28-56) for clean
+  rows never used in the experiment. The membership inference AUC is 0.510. The matches come
+  from very common profiles (`smoke`, `alco` and `active` are constant in `qwen_b`, `ap_hi`
+  takes only 5 values), not from copied patients. Still, 86 real train records appear
+  unchanged in the file, so it should not be shared as if it held no real profile.
+  Other figures: 529 duplicated rows, `cardio` = 1 in 28.7 %.
 - **LoRA validation loss is lowest after the first epoch** (0.494, then 0.515 and 0.519). The
   3 fixed epochs were kept, as configured (`results/tables/ulianova/qwen_lora_loss.csv`).
 - **Leftovers of the earlier run** are still in `data/anonymized/ulianova/`: `tabpfn_1000.csv`

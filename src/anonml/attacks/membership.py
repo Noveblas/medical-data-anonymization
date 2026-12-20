@@ -112,7 +112,14 @@ def summarize_synthetic(
     exact_copies_train counts synthetic rows; people_copied counts the train people
     behind them (one person copied 30 times is 30 rows but 1 person). The AUC averages
     over everybody, so a few fully exposed people can hide behind a modest AUC:
-    people_copied shows them. exact_copies_test should be 0 (test was never seen).
+    people_copied shows them.
+
+    exact_copies_test is the control: the generator never saw test, so its copies are
+    chance matches. It is not expected to be 0 when the columns are mostly discrete
+    and some profiles are very common (Ulianova: e.g. 120/80 mm Hg, round heights and
+    weights). Only copies of train clearly above the test rate, after normalizing by
+    the number of reference rows (train 4,000 vs test 1,500 in Ulianova), point to
+    memorization; similar rates point to common profiles.
     """
     summary = {
         "exact_copies_train": exact_copies(synthetic, train, data_cfg),
