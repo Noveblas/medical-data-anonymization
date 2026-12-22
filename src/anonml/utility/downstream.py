@@ -10,6 +10,8 @@ import re
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from matplotlib.ticker import PercentFormatter
+from scipy.stats import spearmanr
 
 from anonml.config import binary_target, output_dirs, processed_columns, resolve_path
 from anonml.prediction.evaluate import evaluate_split
@@ -272,3 +274,151 @@ def run_comparison(cfg, settings):
     path = save_figure(fig, dirs["figures"] / "utility" / "test_roc_auc.png")
     plt.close(fig)
     return audit, test, path
+
+
+# --- Privacy-utility trade-off --------------------------------------------------------------
+
+TRADEOFF_MODELS = {"logistic": "Logistic regression", "forest": "Random forest"}
+# One fixed colour per microaggregation family (first two slots of a colour-blind-checked
+# palette) plus a second encoding (marker shape), so the families never rely on colour alone.
+TRADEOFF_STYLE = {"kmeans": ("#257de0", "o"), "mdav": ("#f47230", "s")}
+# Where the k label goes: K-means below the lower end of its interval, MDAV above the upper
+# end, so the labels of close points of the two families never cover a point or each other.
+TRADEOFF_LABEL_SIDE = {"kmeans": "below", "mdav": "above"}
+MIN_SPEARMAN_POINTS = 5  # fewer comparable releases than this: no rank correlation
+# Attack columns carried into the trade-off table (the synthetic ones stay for display only).
+ATTACK_COLUMNS = ("n_targets", "reid_rate", "mia_auc", "mia_auc_std", "exact_copies_train",
+                  "people_copied", "exact_copies_test")
+
+
+def load_attack_summary(cfg):
+    """Read attack_summary.csv written by anonml-attack for this dataset (one row per release)."""
+    return pd.read_csv(output_dirs(cfg)["tables"] / "attacks" / "attack_summary.csv")
+
+
+def privacy_utility_table(test, attacks):
+    """Join each release's test ROC-AUC change with its re-identification risk.
+
+    `test` is the test table of run_comparison (unrounded); `attacks` is attack_summary.csv.
+    One row per (scenario, classifier), logistic and forest only. Columns:
+      reid_rate         mean probability of re-identification of the linkage attack (the
+                        attacker knows the real quasi-identifiers of every train person).
+                        Only the original train and the microaggregated releases have it:
+                        the attack needs row_id to score, and synthetic rows have none.
+      auc_loss          ROC-AUC of the same classifier trained on the original train minus
+                        ROC-AUC trained on the release, both on the same original test rows.
+                        Negative = the release ranked the test patients better.
+      loss_ci_low/high  the 95% paired-bootstrap interval of the AUC change, sign flipped
+                        (test-sample uncertainty only; NaN for the original).
+      comparable        True if the risk was measured with the same attack on the same
+                        people as the original; otherwise excluded_reason says why.
+    """
+    rows = test[test.model.isin(list(TRADEOFF_MODELS))].copy()
+    original_auc = rows[rows.scenario.eq("original")].set_index("model")["roc_auc"]
+    rows["roc_auc_original"] = rows.model.map(original_auc)
+    rows["auc_loss"] = rows.roc_auc_original - rows.roc_auc
+    # Same number as run_comparison's delta, with the opposite sign (sanity check).
+    np.testing.assert_allclose(rows.auc_loss, -rows.delta_roc_auc, rtol=0, atol=1e-12)
+    rows["loss_ci_low"] = -rows.delta_auc_ci_high
+    rows["loss_ci_high"] = -rows.delta_auc_ci_low
+
+    risk = attacks.set_index("released")[[c for c in ATTACK_COLUMNS if c in attacks]]
+    rows = rows.join(risk, on="scenario")
+    reference = risk["n_targets"].get("original", np.nan)
+    reasons = []
+    for row in rows.itertuples():
+        if row.family == "synthetic":
+            reasons.append("synthetic: no linkage attack (no row_id to score); "
+                           "see the membership metrics instead")
+        elif pd.isna(row.reid_rate):
+            reasons.append("no attack result for this release")
+        elif row.n_targets != reference or row.n_targets != row.n_train:
+            reasons.append("attacked on a different set of people than the original")
+        else:
+            reasons.append("")
+    rows["excluded_reason"] = reasons
+    rows["comparable"] = rows.excluded_reason.eq("")
+    columns = ["scenario", "family", "k", "model", "n_train", "n_test", "reid_rate",
+               "roc_auc_original", "roc_auc", "auc_loss", "loss_ci_low", "loss_ci_high",
+               *[c for c in ATTACK_COLUMNS if c in rows and c not in ("reid_rate",)],
+               "comparable", "excluded_reason"]
+    return rows[columns].reset_index(drop=True)
+
+
+def exploratory_spearman(table, model, min_points=MIN_SPEARMAN_POINTS):
+    """Descriptive Spearman rho between risk and loss over the comparable releases.
+
+    The original is left out (its loss is 0 by definition, not a measurement). Returns
+    None with fewer than `min_points` releases or fewer than 3 distinct values on either
+    axis. No p-value: the releases are built from the same people and are not independent.
+    """
+    rows = table[table.model.eq(model) & table.comparable & table.scenario.ne("original")]
+    if len(rows) < min_points or rows.reid_rate.nunique() < 3 or rows.auc_loss.nunique() < 3:
+        return None
+    return {"rho": float(spearmanr(rows.reid_rate, rows.auc_loss).statistic), "n": len(rows)}
+
+
+def save_privacy_utility_plot(table, cfg):
+    """Risk (x) against ROC-AUC loss (y), one panel per classifier, comparable rows only.
+
+    Vertical bars: 95% paired-bootstrap interval of the loss; a point without a bar is a
+    point estimate. Synthetic releases are not drawn (their risk is not the same attack).
+    """
+    fig, axes = plt.subplots(1, len(TRADEOFF_MODELS), figsize=(11, 5), sharex=True,
+                             sharey=True, layout="constrained")
+    for ax, (model, title) in zip(axes, TRADEOFF_MODELS.items(), strict=True):
+        rows = table[table.model.eq(model) & table.comparable]
+        ax.axhline(0, color="#666666", linewidth=1, linestyle="--", zorder=1)
+        for family, (color, marker) in TRADEOFF_STYLE.items():
+            group = rows[rows.family.eq(family)].sort_values("k")
+            if group.empty:
+                continue
+            ci = group.dropna(subset=["loss_ci_low", "loss_ci_high"])
+            ax.errorbar(ci.reid_rate, ci.auc_loss,
+                        yerr=[ci.auc_loss - ci.loss_ci_low, ci.loss_ci_high - ci.auc_loss],
+                        fmt="none", ecolor=color, elinewidth=1.5, capsize=3, alpha=0.6,
+                        zorder=2)
+            ax.scatter(group.reid_rate, group.auc_loss, s=64, color=color, marker=marker,
+                       edgecolors="white", linewidths=2, zorder=3,
+                       label=FAMILY_LABELS.get(family, family))
+            below = TRADEOFF_LABEL_SIDE.get(family, "above") == "below"
+            for row in group.itertuples():
+                end = row.loss_ci_low if below else row.loss_ci_high
+                end = row.auc_loss if pd.isna(end) else end      # no interval: at the point
+                ax.annotate(f"k={int(row.k)}", (row.reid_rate, end),
+                            xytext=(0, -5 if below else 5), textcoords="offset points",
+                            ha="center", va="top" if below else "bottom", fontsize=8,
+                            color="#191919")
+        original = rows[rows.scenario.eq("original")]
+        ax.scatter(original.reid_rate, original.auc_loss, s=160, marker="*", color="#191919",
+                   edgecolors="white", linewidths=1, zorder=3,
+                   label="Original training (reference, loss 0 by definition)")
+        stats = exploratory_spearman(table, model)
+        note = ("Spearman ρ = {rho:+.2f} (n = {n} microaggregated releases)\n"
+                "descriptive only: the releases share the same people".format(**stats)
+                if stats else "Spearman not computed:\ntoo few comparable releases")
+        # Under the panel title, outside the data area, so it never covers a point or bar.
+        ax.text(0.5, 1.015, note, transform=ax.transAxes, ha="center", va="bottom",
+                fontsize=8, color="#666666")
+        # Log scale: the releases (about 5-30 %) are spread out instead of being squeezed
+        # against the original (about 90 %); equal distances mean equal ratios of risk.
+        ax.set_xscale("log")
+        ax.set_title(title, pad=30)
+        ax.set(xlim=(0.04, 1), xticks=[0.05, 0.1, 0.2, 0.5, 1],
+               xlabel="Re-identification risk under the linkage attack (log scale)\n"
+                      "(lower = fewer people re-identified by this attack)")
+        ax.xaxis.set_major_formatter(PercentFormatter(1.0, decimals=0))
+        ax.xaxis.set_minor_formatter(plt.NullFormatter())
+        ax.set_axisbelow(True)
+        ax.grid(alpha=0.25, linestyle="--")
+    axes[0].set_ylabel("Utility loss = original − anonymized test ROC-AUC\n"
+                       "(above 0 = worse ranking after anonymizing)")
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="outside lower center", ncols=len(labels), frameon=False)
+    n_test = int(table["n_test"].iloc[0])
+    fig.suptitle(f"{cfg['name'].capitalize()}: re-identification risk vs predictive utility "
+                 f"of microaggregation · same {n_test} original test rows · "
+                 "bars = 95% paired bootstrap")
+    path = save_figure(fig, output_dirs(cfg)["figures"] / "utility" / "test_privacy_utility.png")
+    plt.close(fig)
+    return path
