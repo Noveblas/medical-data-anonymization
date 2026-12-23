@@ -3,8 +3,16 @@
 import matplotlib.pyplot as plt
 import pandas as pd
 
-from anonml.config import output_dirs, validate_data_config
-from anonml.data import apply_imputer, clean, fit_imputer, load_raw, split_data, validate_raw
+from anonml.config import binary_target, output_dirs, validate_data_config
+from anonml.data import (
+    apply_imputer,
+    clean,
+    fit_imputer,
+    load_raw,
+    split_data,
+    subsample,
+    validate_raw,
+)
 from anonml.prediction.evaluate import (
     evaluate_split,
     grouped_importance,
@@ -21,7 +29,8 @@ def load_splits(cfg):
     validate_data_config(cfg)
     raw = load_raw(cfg)
     validate_raw(raw, cfg)
-    parts = split_data(clean(raw, cfg), cfg)
+    # Same steps as the EDA: clean -> optional subsample (Ulianova) -> split.
+    parts = split_data(subsample(clean(raw, cfg), cfg), cfg)
     fills = fit_imputer(parts[0], cfg)
     directory = output_dirs(cfg)["processed"]
     metadata = load_json(directory / "imputation.json")
@@ -45,8 +54,9 @@ def fit_models(train, cfg, settings):
     """Fit fresh pipelines on this training frame only (original or a future replacement)."""
     models = build_models(cfg, settings)
     predictors = features(train, cfg)
+    labels = train[binary_target(cfg)]  # num_bin for Cleveland, cardio for Ulianova
     for model in models.values():
-        model.fit(predictors, train["num_bin"])
+        model.fit(predictors, labels)
     return models
 
 

@@ -11,10 +11,12 @@ import numpy as np
 import pandas as pd
 
 from anonml.anonymization.plots import show  # noqa: F401  (used by the notebook as plots.show)
+from anonml.config import binary_target
 from anonml.eda.plots import INK_SECONDARY, SERIES_COLORS, STYLE
 
 MICRO_METHODS = ["kmeans", "mdav"]                          # colours 1 and 2
 SYNTHETIC = ["tabpfn", "qwen_c", "qwen_a", "qwen_b"]        # colours 1 to 4
+SYNTHETIC_COLOR = {name: SERIES_COLORS[i] for i, name in enumerate(SYNTHETIC)}
 
 
 def _split_micro(summary: pd.DataFrame) -> pd.DataFrame:
@@ -45,8 +47,12 @@ def plot_linkage_vs_k(summary: pd.DataFrame):
         for ax in (ax1, ax2):
             ax.set_xticks(k_values)
             ax.legend()
-        fig.suptitle("Original data (no anonymization): 100 % re-identified",
-                     color=INK_SECONDARY, fontsize=9)
+        # Reference: re-identification on the original data (row "original", if attacked).
+        original = summary[summary["released"] == "original"]
+        if len(original):
+            fig.suptitle("Original data (no anonymization): "
+                         f"{100 * original['reid_rate'].iloc[0]:.0f} % re-identified",
+                         color=INK_SECONDARY, fontsize=9)
         fig.tight_layout()
     return fig
 
@@ -71,8 +77,11 @@ def plot_homogeneous_vs_k(summary: pd.DataFrame):
 def plot_membership(summary: pd.DataFrame):
     """Synthetic data. Left: membership-inference AUC (mean ± std). Right: closer to train."""
     synth = summary.set_index("released").reindex(SYNTHETIC).dropna(how="all")
+    if synth.empty or "mia_auc" not in synth:
+        # e.g. Ulianova: only microaggregated releases. The notebook checks this first.
+        raise ValueError("No synthetic release in the summary: nothing to plot")
     x = np.arange(len(synth))
-    colors = [SERIES_COLORS[SYNTHETIC.index(name)] for name in synth.index]
+    colors = [SYNTHETIC_COLOR[name] for name in synth.index]
     with plt.rc_context(STYLE):
         fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10, 3.6))
         ax1.bar(x, synth["mia_auc"], yerr=synth["mia_auc_std"], color=colors, width=0.6,
@@ -89,8 +98,10 @@ def plot_membership(summary: pd.DataFrame):
         for ax in (ax1, ax2):
             ax.set_xticks(x, synth.index)
             ax.legend(loc="upper left")
-        fig.suptitle("Bars: mean of 5 repetitions; error bars: std over the train subsamples",
-                     color=INK_SECONDARY, fontsize=9)
+        # Number of repetitions from the summary (attack config); 5 if it is not there.
+        n_rep = int(synth["repetitions"].max()) if "repetitions" in synth else 5
+        fig.suptitle(f"Bars: mean of {n_rep} repetitions; error bars: std over the train "
+                     "subsamples", color=INK_SECONDARY, fontsize=9)
         fig.tight_layout()
     return fig
 
@@ -119,8 +130,22 @@ def plot_membership_distances(panels: list[tuple[str, pd.DataFrame]]):
     return fig
 
 
-def plot_attribute_inference(summary: pd.DataFrame):
-    """Accuracy of the k-NN attack on num_bin: members vs non-members, for every release."""
+def plot_attribute_inference(summary: pd.DataFrame, data_cfg: dict | None = None,
+                             n_test: int | None = None):
+    """Accuracy of the k-NN attack on the binary target: members vs non-members, per release.
+
+    data_cfg gives the target name (binary_target) and the number of QIs for the title;
+    n_test is the number of test people (len(test)) for the note. Without them the
+    Cleveland values are written (num_bin, 5 QIs, 46 test people).
+    The standard error in the note is the median gap_se of the summary.
+    """
+    target = binary_target(data_cfg) if data_cfg is not None else "num_bin"
+    n_qi = len(data_cfg["quasi_identifiers"]) if data_cfg is not None else 5
+    n_test = n_test if n_test is not None else 46
+    note = "Gap members - non-members = leak about the people in the release"
+    if "gap_se" in summary:
+        note += f"; std. error of the gap ≈ {100 * summary['gap_se'].median():.0f} points"
+    note += f" (only {n_test} test people)"
     x = np.arange(len(summary))
     width = 0.38
     with plt.rc_context(STYLE):
@@ -133,11 +158,9 @@ def plot_attribute_inference(summary: pd.DataFrame):
         ax.axhline(baseline, linestyle="--", color=INK_SECONDARY, linewidth=1,
                    label=f"majority class ({baseline:.0f} %)")
         ax.set_xticks(x, summary["released"], rotation=30, ha="right")
-        ax.set(title="Attribute inference of the diagnosis (num_bin) from the 5 QIs",
+        ax.set(title=f"Attribute inference of the diagnosis ({target}) from the {n_qi} QIs",
                ylabel="accuracy (%)", ylim=(0, 100))
         ax.legend(loc="upper right", ncols=3)
-        fig.suptitle("Gap members - non-members = leak about the people in the release; "
-                     "std. error of the gap ≈ 8 points (only 46 test people)",
-                     color=INK_SECONDARY, fontsize=9)
+        fig.suptitle(note, color=INK_SECONDARY, fontsize=9)
         fig.tight_layout()
     return fig

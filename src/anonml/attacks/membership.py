@@ -5,11 +5,14 @@ record linkage does not apply. The question is whether the generator memorized t
 train split. The real test split is the control: it was never used to fit the
 generators, so a synthetic dataset should be no closer to train than to test.
 
-All distances use the 14 original columns, scaled with the mean and std of train
-(the same scaling as synthetic.dcr), and the Euclidean distance.
+All distances use the generated columns (attack_columns: the original columns of the
+data config that are in the processed splits, e.g. the 14 Cleveland columns), scaled
+with the mean and std of train (the same scaling as synthetic.dcr), and the Euclidean
+distance.
 
-Train has 212 rows and test 46. With more reference rows, the nearest one is always a
-bit closer, so comparing against the whole train would be unfair. In every repetition
+Train is bigger than test (e.g. Cleveland: 212 and 46 rows). With more reference rows,
+the nearest one is always a bit closer, so comparing against the whole train would
+be unfair. In every repetition
 we draw a random subsample of train with as many rows as test (without replacement):
 
     members      = subsample of train (n_test rows)   -> used to fit the generator
@@ -37,6 +40,19 @@ from sklearn.metrics import roc_auc_score
 
 from anonml.anonymization.base import fit_scaler, scale
 from anonml.anonymization.synthetic import exact_copies, generated_columns, nearest_distances
+from anonml.config import processed_columns
+
+
+def attack_columns(data_cfg: dict) -> list[str]:
+    """Columns compared between synthetic and real rows.
+
+    The generated columns that also exist in the processed splits, in the same order:
+    a dropped identifier (e.g. Ulianova `id`) is never compared, and the added binary
+    target (Cleveland `num_bin`) is not one of the generated columns.
+    Cleveland: the 14 original columns, exactly as generated_columns.
+    """
+    in_splits = set(processed_columns(data_cfg))
+    return [col for col in generated_columns(data_cfg) if col in in_splits]
 
 
 def synthetic_attacks(
@@ -48,7 +64,7 @@ def synthetic_attacks(
     seed: int = 42,
 ) -> pd.DataFrame:
     """Run the DCR comparison and the membership inference attack; one row per repetition."""
-    columns = generated_columns(data_cfg)
+    columns = attack_columns(data_cfg)
     X_train = train[columns].to_numpy(dtype=float)
     mean, std = fit_scaler(X_train)                       # scaling learned on train only
     Z_train = scale(X_train, mean, std)
@@ -96,7 +112,14 @@ def summarize_synthetic(
     exact_copies_train counts synthetic rows; people_copied counts the train people
     behind them (one person copied 30 times is 30 rows but 1 person). The AUC averages
     over everybody, so a few fully exposed people can hide behind a modest AUC:
-    people_copied shows them. exact_copies_test should be 0 (test was never seen).
+    people_copied shows them.
+
+    exact_copies_test is the control: the generator never saw test, so its copies are
+    chance matches. It is not expected to be 0 when the columns are mostly discrete
+    and some profiles are very common (Ulianova: e.g. 120/80 mm Hg, round heights and
+    weights). Only copies of train clearly above the test rate, after normalizing by
+    the number of reference rows (train 4,000 vs test 1,500 in Ulianova), point to
+    memorization; similar rates point to common profiles.
     """
     summary = {
         "exact_copies_train": exact_copies(synthetic, train, data_cfg),
@@ -111,11 +134,11 @@ def summarize_synthetic(
 
 
 def people_copied(synthetic: pd.DataFrame, train: pd.DataFrame, data_cfg: dict) -> int:
-    """Number of distinct train rows that appear exactly (14 columns) in the synthetic data.
+    """Number of distinct train rows that appear exactly (attack_columns) in the synthetic data.
 
     For such a person the membership attack is certain: the record is published as is.
     """
-    columns = generated_columns(data_cfg)
+    columns = attack_columns(data_cfg)
     synthetic_rows = set(synthetic[columns].astype(float).itertuples(index=False, name=None))
     return sum(row in synthetic_rows for row in
                train[columns].astype(float).itertuples(index=False, name=None))
@@ -134,7 +157,7 @@ def membership_distances(
     rows as members, the test rows as non-members. Columns: distance, member (True/False).
     The membership attack is a threshold on this distance.
     """
-    columns = generated_columns(data_cfg)
+    columns = attack_columns(data_cfg)
     X_train = train[columns].to_numpy(dtype=float)
     mean, std = fit_scaler(X_train)
     Z_train = scale(X_train, mean, std)

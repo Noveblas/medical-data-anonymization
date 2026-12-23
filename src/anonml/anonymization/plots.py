@@ -160,10 +160,13 @@ def plot_categorical_distributions(train: pd.DataFrame, synthetic: pd.DataFrame,
     return fig
 
 
-def plot_dcr(synthetic_dcr: np.ndarray, reference_dcr: np.ndarray, label: str = "synthetic"):
+def plot_dcr(synthetic_dcr: np.ndarray, reference_dcr: np.ndarray, label: str = "synthetic",
+             n_columns: int = 14):
     """Distance to the closest train record: synthetic rows against the train-train reference.
 
     Same bins for both; dashed lines mark the medians. DCR = 0 is an exact copy.
+    n_columns: number of generated columns used in the distance, written in the title
+    (default 14, Cleveland; Ulianova: len(synthetic.generated_columns(data_cfg)) = 12).
     """
     with plt.rc_context(STYLE):
         fig, ax = plt.subplots(figsize=(7, 3.4))
@@ -174,7 +177,7 @@ def plot_dcr(synthetic_dcr: np.ndarray, reference_dcr: np.ndarray, label: str = 
                 color=SERIES_COLORS[1], linewidth=2, label=f"{label} → closest train record")
         for d, color in ((reference_dcr, SERIES_COLORS[0]), (synthetic_dcr, SERIES_COLORS[1])):
             ax.axvline(np.median(d), color=color, linestyle="--", linewidth=1)
-        ax.set(title="Distance to closest record (14 columns scaled with train)",
+        ax.set(title=f"Distance to closest record ({n_columns} columns scaled with train)",
                xlabel="Euclidean distance (scaled units)", ylabel="density")
         ax.grid(axis="x", visible=False)
         ax.legend()

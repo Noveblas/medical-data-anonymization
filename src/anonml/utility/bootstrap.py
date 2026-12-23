@@ -9,16 +9,20 @@ from anonml.config import output_dirs
 from anonml.utils.io import save_figure
 
 
-def paired_auc_interval(original, scenario, *, n_repeats, seed):
-    """Align test predictions by ID and return observed delta and percentile limits."""
+def paired_auc_interval(original, scenario, *, n_repeats, seed, label="num_bin"):
+    """Align test predictions by ID and return observed delta and percentile limits.
+
+    `label` is the 0/1 label column of both frames (binary_target(cfg)); the other
+    column is "score". The label name does not change the random draws.
+    """
     for frame in (original, scenario):
         if not frame.index.is_unique or frame.index.hasnans:
             raise ValueError("Test row IDs must be unique and nonmissing")
     if not original.index.sort_values().equals(scenario.index.sort_values()):
         raise ValueError("Original and scenario must have exactly the same test row IDs")
     scenario = scenario.loc[original.index]
-    labels = original["num_bin"]
-    if not labels.eq(scenario["num_bin"]).all() or set(labels) != {0, 1}:
+    labels = original[label]
+    if not labels.eq(scenario[label]).all() or set(labels) != {0, 1}:
         raise ValueError("Test labels must agree by row ID and contain both binary classes")
     before = original["score"].to_numpy()
     after = scenario["score"].to_numpy()
@@ -42,13 +46,17 @@ def paired_auc_interval(original, scenario, *, n_repeats, seed):
     return observed, lower, upper
 
 
-def add_test_intervals(test, predictions, settings):
-    """Attach 95% limits for non-original logistic/forest rows; leave controls blank."""
+def add_test_intervals(test, predictions, settings, label="num_bin"):
+    """Attach 95% limits for non-original logistic/forest rows; leave controls blank.
+
+    `settings` is the `bootstrap` block of the prediction config (n_repeats, seed);
+    `label` is the name of the 0/1 label column in each prediction frame.
+    """
     intervals = []
     for (scenario, model), frame in predictions.items():
         if scenario != "original":
             observed, lower, upper = paired_auc_interval(
-                predictions["original", model], frame, **settings
+                predictions["original", model], frame, **settings, label=label
             )
             intervals.append((scenario, model, observed, lower, upper))
     bounds = pd.DataFrame(
@@ -74,6 +82,8 @@ def save_interval_plot(test, cfg):
             (True, "Synthetic", "#99522a", "D"),
         ):
             group = rows[rows.family.eq("synthetic") == synthetic]
+            if group.empty:
+                continue  # e.g. Ulianova has no synthetic releases: no empty legend entry
             ax.hlines(group.index, group.delta_auc_ci_low, group.delta_auc_ci_high, color=color)
             ax.scatter(group.delta_roc_auc, group.index, color=color, marker=marker, label=label)
         ax.set(

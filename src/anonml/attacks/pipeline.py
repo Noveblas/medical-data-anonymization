@@ -16,7 +16,13 @@
 
 The per-target and per-repetition tables are for the error analysis (who is
 re-identified, how stable the AUC is). A release whose file is missing is skipped
-with a warning (e.g. qwen_b.csv, which needs a GPU to generate).
+with a warning (e.g. qwen_b.csv, which needs a GPU to generate). If the list has no
+synthetic release (e.g. Ulianova: only kmeans/mdav), no membership table is written
+and the summary has no membership columns.
+
+Dataset-specific names come from the data config: the QIs (quasi_identifiers, typed by
+numeric / categorical) and the binary target (binary_target: Cleveland num_bin,
+Ulianova cardio).
 """
 from __future__ import annotations
 
@@ -26,13 +32,18 @@ from datetime import date
 import pandas as pd
 
 from anonml.anonymization import synthetic
-from anonml.anonymization.base import split_qi
 from anonml.anonymization.pipeline import LEVELS, VARIANTS, log_experiment
 from anonml.attacks.attribute_inference import attribute_inference_attack, homogeneous_groups
 from anonml.attacks.linkage import linkage_attack, summarize_linkage
 from anonml.attacks.membership import summarize_synthetic, synthetic_attacks
-from anonml.attacks.risk_metrics import check_groups, reconstruct_groups
-from anonml.config import load_config, output_dirs, resolve_path, validate_data_config
+from anonml.attacks.risk_metrics import check_groups, qi_types, reconstruct_groups
+from anonml.config import (
+    binary_target,
+    load_config,
+    output_dirs,
+    resolve_path,
+    validate_data_config,
+)
 from anonml.utils.io import ensure_dir, save_table
 
 
@@ -58,15 +69,20 @@ def attack_microaggregated(
 ) -> dict:
     """Linkage + homogeneous groups + attribute inference on a release with row_id."""
     qi = data_cfg["quasi_identifiers"]
-    target = data_cfg["binarize_target"]["new_name"]
-    numeric_qi, categorical_qi = split_qi(qi, data_cfg["categorical"])
+    target = binary_target(data_cfg)            # Cleveland: num_bin, Ulianova: cardio
+    numeric_qi, categorical_qi = qi_types(data_cfg)
 
     per_target = linkage_attack(train, released, qi)
     save_table(per_target, tables_dir / f"linkage_{name}.csv")
     row = summarize_linkage(per_target)
 
     if k is not None:                      # the original data has no groups
-        labels = reconstruct_groups(released, numeric_qi)
+        # Group on the numeric QIs and then the categorical ones: two real groups with the same
+        # means but a different mode (e.g. Ulianova gender) stay apart; two groups with exactly
+        # the same released QIs are one equivalence class for the attacker and are counted once.
+        # When the categorical QIs are constant per numeric group (Cleveland), the labels are
+        # the same as grouping on the numeric QIs only.
+        labels = reconstruct_groups(released, numeric_qi + categorical_qi)
         check_groups(released, labels, categorical_qi, k=k)
         row["n_groups"] = int(labels.max() + 1)
         row.update(homogeneous_groups(released, labels, target))
@@ -81,7 +97,7 @@ def attack_synthetic(
 ) -> dict:
     """Copies, DCR, membership inference and attribute inference on a synthetic release."""
     qi = data_cfg["quasi_identifiers"]
-    target = data_cfg["binarize_target"]["new_name"]
+    target = binary_target(data_cfg)            # Cleveland: num_bin, Ulianova: cardio
 
     per_rep = synthetic_attacks(released, train, test, data_cfg, repetitions, seed)
     save_table(per_rep, tables_dir / f"membership_{name}.csv")

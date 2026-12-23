@@ -19,8 +19,9 @@ Two kinds of methods:
 
     data/processed/<name>/train.csv
         --synthetic.generate_valid_rows(SYNTHETIC_METHODS[name])-->  new records
-        --synthetic.add_num_bin / privacy_metrics-->  num_bin, exact copies, DCR
-        save:  data/anonymized/<name>/<method>.csv  (14 columns + num_bin, no row_id)
+        --synthetic.add_num_bin / privacy_metrics-->  binary target, exact copies, DCR
+        save:  data/anonymized/<name>/<method>.csv  (same columns as the processed train
+               without row_id; Cleveland: 14 columns + num_bin, Ulianova: 12 columns)
                results/tables/<name>/synthetic_summary.csv  (one row per method)
                results/tables/<name>/qwen_lora_loss.csv     (qwen_b, when LoRA is trained)
                one row appended to results/experiments.csv
@@ -56,7 +57,7 @@ MICROAGGREGATION_METHODS = {
     "mdav": mdav_microaggregation,
 }
 # Synthetic generators: (train, data_cfg, n_samples, seed, **params) -> new rows
-# (14 original columns, real codes). partial fixes the Qwen variant of each method.
+# (synthetic.generated_columns, real codes). partial fixes the Qwen variant of each method.
 SYNTHETIC_METHODS = {
     "tabpfn": synthetic.tabpfn_generate,
     "qwen_c": partial(synthetic.qwen_generate, variant="c"),
@@ -254,8 +255,16 @@ def run_synthetic(
     """
     params = dict(params)
     n_samples = params.pop("n_samples")
-    rows, stats = synthetic.generate_valid_rows(
-        SYNTHETIC_METHODS[method], train, data_cfg, n_samples, seed, logger=log, **params)
+    batch_size = params.pop("batch_size", None)     # optional (Ulianova): rows per batch
+    if batch_size:
+        # Big datasets: n_samples rows as batches of batch_size rows, each saved and reusable.
+        batch_dir = resolve_path(anon_cfg["output_dir"]) / data_cfg["name"] / "batches"
+        rows, stats = synthetic.generate_in_batches(
+            SYNTHETIC_METHODS[method], train, data_cfg, n_samples, seed, batch_size,
+            batch_dir, method, logger=log, **params)
+    else:
+        rows, stats = synthetic.generate_valid_rows(
+            SYNTHETIC_METHODS[method], train, data_cfg, n_samples, seed, logger=log, **params)
     rows = synthetic.add_num_bin(rows, data_cfg)
     privacy = synthetic.privacy_metrics(rows, train, data_cfg)
     columns = synthetic.generated_columns(data_cfg)
@@ -273,8 +282,11 @@ def run_synthetic(
                          for key, value in params.items())
     extra = "".join(f"{key}={privacy[key]}; " for key in ("duplicated_rows", "example_copies")
                     if key in privacy)
-    extra += "".join(f"{key}={stats[key]}; " for key in ("unparsed_lines", "llm_calls")
+    extra += "".join(f"{key}={stats[key]}; " for key in ("unparsed_lines", "llm_calls",
+                                                         "n_batches", "reused_batches")
                      if key in stats)
+    if batch_size:
+        extra += f"batch_size={batch_size}; "
     log.info(
         "%s: %d valid rows (%d generated, %d discarded, %d attempts) in %.0f s; "
         "exact copies = %d; DCR mean = %.3f (train-train reference %.3f)",
@@ -292,12 +304,13 @@ def run_synthetic(
         "dcr": round(privacy["dcr_mean"], 3),
         "exact_copies": privacy["exact_copies"],
         "notes": (
-            f"DCR = mean distance to closest train record, 14 columns scaled with train; "
+            f"DCR = mean distance to closest train record, {len(columns)} columns scaled with train; "
             f"train-train reference DCR={privacy['ref_dcr_mean']:.3f}; "
             f"rows={stats['n_valid']}; generated={stats['n_generated']}; "
             f"discarded={stats['n_discarded']}; attempts={stats['attempts']}; "
             f"time={stats['seconds']:.0f} s; {extra}{settings}; output={path.name}"
         ),
     })
+    batch = {"batch_size": batch_size} if batch_size else {}       # Cleveland: no column
     return {"method": method, "variant": VARIANTS.get(method, ""), "seed": seed,
-            **params, **stats, **privacy}
+            **params, **batch, **stats, **privacy}
