@@ -23,20 +23,20 @@ anonml-eda --config configs/ulianova/data.yaml
 #    and results/tables/ulianova/split_summary.csv (4,000 / 1,500 / 1,500 and cardio share)
 
 # 2. Microaggregation (CPU): kmeans and mdav, k = 3, 5, 10
-anonml-anonymize --config configs/ulianova/anonymization.yaml --methods kmeans mdav
+anonml-anonymize --config configs/ulianova/anonymization.yaml --methods kmeans mdav --author <name>
 
 # 3. Generators (GPU), one at a time and in this order
-anonml-anonymize --config configs/ulianova/anonymization.yaml --methods tabpfn
-anonml-anonymize --config configs/ulianova/anonymization.yaml --methods qwen_b
-anonml-anonymize --config configs/ulianova/anonymization.yaml --methods qwen_a
-anonml-anonymize --config configs/ulianova/anonymization.yaml --methods qwen_c
+anonml-anonymize --config configs/ulianova/anonymization.yaml --methods tabpfn --author <name>
+anonml-anonymize --config configs/ulianova/anonymization.yaml --methods qwen_b --author <name>
+anonml-anonymize --config configs/ulianova/anonymization.yaml --methods qwen_a --author <name>
+anonml-anonymize --config configs/ulianova/anonymization.yaml --methods qwen_c --author <name>
 
 # 4. Attacks on the original train + the 10 releases
-anonml-attack --config configs/ulianova/attack.yaml
+anonml-attack --config configs/ulianova/attack.yaml --author <name>
 
 # 5. Utility: dummy, logistic and random forest trained on every release,
 #    evaluated on the same real test (1,500 rows), with bootstrap interval
-python scripts/run_ulianova_utility.py
+python scripts/run_ulianova_utility.py --author <name>
 ```
 
 Batches of 500 rows are saved in `data/anonymized/ulianova/batches/`: if a generator run
@@ -66,8 +66,6 @@ Reference times are the ones measured on an RTX 5070 before the run (for plannin
 | 3 | `qwen_a` (8 batches) | ~18 min per batch, ~2.4 h | 18.5 min (alone) | 3.0 h |
 | 4 | `qwen_c` (8 batches) | ~18 min per batch, ~2.4 h | 25.5 min (in parallel) | 3.2 h |
 
-K-means and MDAV run on the CPU; their run times were not recorded.
-
 **Qwen (a) and (c) in parallel: yes.** `qwen_c` was started when the first batch of `qwen_a`
 ended. The next `qwen_a` batch took 23.0 min instead of 18.5 min (+24 %, below the 60 % limit),
 with about 9.3 GB of GPU memory in use. Both variants finished 3 h 29 min after `qwen_a`
@@ -88,42 +86,6 @@ Tables: `results/tables/ulianova/`. ROC-AUC on the real test (1,500 rows); delta
 | mdav_k5 | 1.77 | 800 | 0.164 | 0.690 | 0.588 | +0.102 | 0.805 (0.000) | 0.808 (0.000) |
 | mdav_k10 | 3.30 | 400 | 0.080 | 0.630 | 0.575 | +0.056 | 0.805 (0.000) | 0.808 (+0.001) |
 
-People in groups where everyone has the same `cardio` value (`pct_people_homogeneous` in
-`results/experiments.csv`): K-means 14.0 / 3.6 / 0.2 % and MDAV 32.5 / 12.4 / 2.0 %
-for k = 3 / 5 / 10.
-
-**Reading**
-
-- **Identity:** re-identification falls as k grows and is always below 1/k. For the same k,
-  K-means is lower than MDAV because merging the small groups leaves fewer and larger groups;
-  the price is a slightly higher information loss.
-- **Diagnosis:** with k = 3 it is still exposed for many people (homogeneous groups above).
-  With k = 10 this almost disappears.
-- **Utility:** no measurable loss. Every ROC-AUC change is below 0.001 and every 95 % interval
-  includes 0. This does not prove that the releases are equivalent: there is one split and one
-  training per release, and only k ≤ 10 was tested.
-- **Possible reason (not checked):** only the 4 QIs change, and the most important predictor,
-  `ap_hi`, is released unchanged.
-
-**Compared with Cleveland** (212 train rows, 5 QIs, test of 46)
-
-| | Cleveland | Ulianova |
-| --- | ---: | ---: |
-| IL %, k = 3 to 10, K-means | 9.4 to 24.4 | 1.2 to 4.0 |
-| IL %, k = 3 to 10, MDAV | 8.0 to 28.2 | 0.9 to 3.3 |
-| Re-identification, original data | 100 % | 92.8 % |
-| Re-identification, k = 10, K-means / MDAV | 5.9 / 7.6 % | 5.7 / 8.0 % |
-| People in homogeneous groups, k = 3, K-means / MDAV | 22.6 / 34.0 % | 14.0 / 32.5 % |
-| Largest ROC-AUC change, absolute value | 0.008 | 0.001 |
-
-Protection is similar, but information loss is much lower in Ulianova: with 4,000 records every
-person has close neighbours, and with 212 they do not. The number of QIs also differs (5 and 4),
-so the size is not the only possible cause.
-
-Figures: the privacy-utility plot is in `notebooks/02_baselines.ipynb`, and the figures and tables
-of the report (both datasets) in `report/figures/` and `report/tables/`, written by
-`python -m anonml.report_figures` (added on 2026-12-22).
-
 ## Results: generators
 
 Exact copies and duplicates as count and % of 4,000. DCR reference: train vs train.
@@ -141,7 +103,7 @@ Membership inference AUC: mean ± std over 5 repetitions.
 
 - **No errors, no out-of-memory and no rejected rows** in the pipeline: every generator
   produced 4,000 valid rows from 4,000 generated, and every file passed the checks.
-- **Tests crashed once because of the shell setup**, not the code (see the execution notes below).
+- **Tests crashed once because of the shell setup**, not the code (see the decisions below).
 - **Qwen3 (c) and (a) have very little variety.** Only 202 (c) and 276 (a) distinct rows out of
   4,000, and `cardio` = 1 in 11.7 % (c) and 6.3 % (a) against 49.5 % in train. The settings were
   not changed (the prompt and the sampling are part of the method). It explains their low
@@ -157,19 +119,35 @@ Membership inference AUC: mean ± std over 5 repetitions.
   Other figures: 529 duplicated rows, `cardio` = 1 in 28.7 %.
 - **LoRA validation loss is lowest after the first epoch** (0.494, then 0.515 and 0.519). The
   3 fixed epochs were kept, as configured (`results/tables/ulianova/qwen_lora_loss.csv`).
+- **Leftovers of the earlier run** are still in `data/anonymized/ulianova/`: `tabpfn_1000.csv`
+  and `batches/tabpfn_batch8` to `13`. Nothing in this run reads them.
 
-## Execution notes
+## Questions for Marco
 
-- **The run was launched with an AI agent (Claude Code)** following our configuration;
-  nothing in `configs/ulianova/` was changed during the run.
-- **Previous outputs were backed up.** An earlier run with other settings (7,000 train rows,
-  LoRA of 1 epoch) was copied to `data/external/ulianova_previous_run/` (ignored by git). None
-  of it was reused: `train.csv` changed, so batches and LoRA adapter were generated again.
-- **Windows environment:** a first `pytest` run without `Library\bin` in `PATH` crashed inside
-  `numpy.linalg.svd` (DLL error `0xc06d007f`); with the conda environment fully activated it
-  passed. No code changed.
-- **Notebook check:** temporary copies of 01-04 were executed with
+- Can the leftovers of the earlier run be deleted (`data/anonymized/ulianova/tabpfn_1000.csv`,
+  `batches/tabpfn_batch8` to `13` and, once you do not need it, the backup
+  `data/external/ulianova_previous_run/`)? They were kept.
+
+## Decisions taken by Claude Code
+
+- **Previous outputs backed up before overwriting.** This computer already had Ulianova
+  outputs from the earlier run on `feat/ulianova` (other settings: 7,000 train rows, LoRA of
+  1 epoch). They are not versioned, so they were copied to
+  `data/external/ulianova_previous_run/` (ignored by git). Reason: they could not be
+  recovered after being overwritten. None of them is reused: `train.csv` changed, so their
+  batches and LoRA adapter do not match and are generated again.
+- **Commits made by Claude Code.** The run prompt asks for them, which replaces the earlier
+  preference of only proposing commit messages for this run.
+- **Environment activated by setting `PATH`** (the shell had no `conda` command). A first
+  `pytest` run with `Library\bin` missing crashed inside `numpy.linalg.svd` (Windows DLL
+  error `0xc06d007f`); with the full `conda activate` entries it passed. No code changed.
+- **No question was asked during the run** and nothing in `configs/ulianova/` was changed.
+- **Decisions rows dated 2026-12-14**, like the other Ulianova rows (the code they describe
+  was written then).
+- **Notebook check:** temporary copies of 01-04 were executed outside the repository with
   `CONFIG_DIR = "configs/ulianova"`; `train.csv` and `experiments.csv` did not change.
+- **A commit after each step, even when the step only produces ignored files** (data and
+  tables are not versioned): the commit records the step in these notes.
 
 ## Run log
 
