@@ -25,6 +25,9 @@ def load_raw(cfg: dict) -> pd.DataFrame:
     """Read the raw file described in the data config into a DataFrame.
 
     Column names, separator and missing-value markers all come from the config.
+    header: null -> no header row, names taken from `columns` (e.g. Cleveland);
+    header: 0 -> names read from the first line of the file (e.g. Ulianova, sep ";").
+    In both cases validate_raw checks that the names equal `columns`.
     """
     path = resolve_path(cfg["raw_file"])
     if not path.exists():

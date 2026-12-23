@@ -1,0 +1,61 @@
+# Anonymization settings for Ulianova (phase 2). Same keys and values as
+# configs/anonymization.yaml (Cleveland), except n_samples (= size of train, 4,000, the
+# Cleveland rule), batch_size and the adapter folder.
+
+data_config: configs/ulianova/data.yaml
+
+methods: [kmeans, mdav, tabpfn, qwen_c, qwen_a, qwen_b]
+# Synthetic methods run once (no k) and need a GPU. Run them one at a time, e.g.
+#   anonml-anonymize --config configs/ulianova/anonymization.yaml --methods tabpfn
+# Times on an RTX 5070: see docs/ulianova_notes.md ("Pretrained generators").
+min_group_size: [3, 5, 10]    # k of k-anonymity (one run per value)
+seed: 42
+
+kmeans:
+  n_init: 10                  # k-means++ + Lloyd runs with different seeds; keep the lowest inertia
+  max_iter: 300               # Lloyd stops earlier if no record changes group
+  block_size: 2048            # rows per block when computing distances (limits memory)
+
+# mdav: no parameters (deterministic, no seed; group sizes are always k..2k-1).
+
+output_dir: data/anonymized   # files go to <output_dir>/ulianova/<method>_k<k>.csv
+                              # (synthetic generators: <method>.csv, they have no k)
+experiments_log: results/experiments.csv
+
+# Pretrained generators (medium and high levels), see src/anonml/anonymization/synthetic.py.
+# Every generator releases n_samples = 4,000 rows = size of train (Cleveland rule: 212 = train),
+# so K-means, MDAV, TabPFN and the three Qwen variants all release the same number of rows.
+# Rows are generated in batches of batch_size rows (each batch is saved in
+# data/anonymized/ulianova/batches/ and reused by a later run with the same settings and the
+# same train.csv), so a stopped run continues where it stopped.
+tabpfn:
+  n_samples: 4000             # 8 batches of 500
+  batch_size: 500
+  t: 1.0                      # sampling temperature (lower = less random)
+  n_permutations: 3           # feature orders averaged when generating (same as Cleveland)
+qwen:
+  model: Qwen/Qwen3-1.7B      # Apache 2.0, not gated; downloaded to the Hugging Face cache
+  enable_thinking: false      # thinking mode off: the model must output rows, not reasoning
+  allow_cpu: false            # true = run without a GPU (hours; only for debugging)
+  n_samples: 4000             # 8 batches of 500 (same as TabPFN and as train)
+  batch_size: 500
+  rows_per_call: 5            # rows asked for in each call (b: 5 independent answers)
+  temperature: 0.7            # sampling settings of the feasibility test
+  top_p: 0.8
+  top_k: 20
+  max_new_tokens: 500
+qwen_c: {}                    # (c) column descriptions only, no real row in the prompt
+qwen_a:                       # (a) descriptions + real example rows
+  n_example_rows: 10
+  example_seed: 42            # fixed (not seed + attempt): every retry shows the same rows
+qwen_b:                       # (b) LoRA fine-tuned on train, short prompt, no real row
+  adapter_dir: models/qwen3_lora_ulianova   # NOT models/qwen3_lora (Cleveland's adapter)
+  lora:
+    r: 16                     # rank of the LoRA matrices
+    alpha: 32                 # scale of the LoRA update (alpha / r = 2)
+    dropout: 0.05
+    epochs: 3                 # same as Cleveland
+    lr: 0.0002                # AdamW learning rate
+    batch_size: 4
+    max_length: 192           # tokens per text (never cut, see the notes)
+    seed: 42                  # fixed: column orders, patient order and LoRA initialisation

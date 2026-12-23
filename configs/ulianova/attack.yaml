@@ -1,0 +1,18 @@
+# Attack settings for Ulianova (phase 3). Same keys as configs/attack.yaml.
+# QIs, target (cardio) and train/test come from the data config.
+# Synthetic releases: exact copies, DCR and membership inference, as for Cleveland.
+
+data_config: configs/ulianova/data.yaml
+
+released_dir: data/anonymized   # files are read from <released_dir>/ulianova/<released>.csv
+# Every release has 4,000 rows (= train): microaggregation keeps the train rows, each
+# generator releases 4,000 new rows.
+released: [kmeans_k3, kmeans_k5, kmeans_k10, mdav_k3, mdav_k5, mdav_k10,
+           tabpfn, qwen_c, qwen_a, qwen_b]
+include_original: true          # also attack the original train (reference: no protection)
+
+repetitions: 5                  # synthetic data: train subsamples of the size of test
+n_neighbors: 5                  # k-NN of the attribute-inference attack
+seed: 42
+
+experiments_log: results/experiments.csv

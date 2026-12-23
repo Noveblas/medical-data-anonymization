@@ -53,6 +53,26 @@ split: {train: 0.70, val: 0.15, test: 0.15}
 stratify: num_bin               # column used to keep class proportions in every split
 seed: 42
 
+# --- Text for the language-model generator (Qwen3) ---------------------------
+# Used in the prompts of variants (c) and (a). Meanings from data/README.md.
+llm:
+  dataset_name: Cleveland heart disease dataset
+  column_descriptions:
+    age: age in years
+    sex: 1 = male, 0 = female
+    cp: chest pain type, integer 1 to 4
+    trestbps: resting blood pressure in mm Hg
+    chol: serum cholesterol in mg/dl
+    fbs: fasting blood sugar > 120 mg/dl (1 = true, 0 = false)
+    restecg: resting electrocardiographic results, integer 0 to 2
+    thalach: maximum heart rate achieved
+    exang: exercise-induced angina (1 = yes, 0 = no)
+    oldpeak: ST depression induced by exercise relative to rest
+    slope: slope of the peak exercise ST segment, integer 1 to 3
+    ca: number of major vessels coloured by fluoroscopy, integer 0 to 3
+    thal: 3 = normal, 6 = fixed defect, 7 = reversible defect
+    num: diagnosis of heart disease (0 = absence, 1 to 4 = presence)
+
 # --- EDA settings -------------------------------------------------------------
 eda:
   iqr_factor: 1.5               # outlier if value < Q1 - f*IQR or > Q3 + f*IQR

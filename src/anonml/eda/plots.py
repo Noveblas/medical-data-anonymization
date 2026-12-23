@@ -1,7 +1,8 @@
 """EDA figures. Each function builds one figure and returns it (it does not save it).
 
 Colours: two fixed, colour-blind-safe hues for the binary target
-(blue = 0 / no disease, orange = 1 / disease), and a blue-grey-red diverging
+(blue = 0 / no disease, orange = 1 / disease; e.g. Cleveland num_bin, Ulianova
+cardio), and a blue-grey-red diverging
 map for correlations (grey = no correlation).
 """
 from __future__ import annotations
@@ -69,20 +70,34 @@ def _with_class_label(df: pd.DataFrame, target_bin: str) -> pd.DataFrame:
     return df.assign(**{target_bin: df[target_bin].astype(str)})
 
 
-def plot_target(df: pd.DataFrame, target: str, target_bin: str):
-    """Bar charts of the original target and of its binary version."""
+def plot_target(df: pd.DataFrame, target: str, target_bin: str, threshold: float = 0):
+    """Bar charts of the original target and of its binary version.
+
+    If the target is already binary (target == target_bin, e.g. Ulianova
+    'cardio'), only one chart is drawn. `threshold` is the binarization rule
+    (target_bin = 1 if target > threshold), used in the title.
+    """
     with plt.rc_context(STYLE):
-        fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(9, 3.2), gridspec_kw={"width_ratios": [5, 2]})
-        counts = df[target].value_counts().sort_index()
-        ax1.bar(counts.index.astype(str), counts.values, color=SINGLE_COLOR, width=0.7)
-        ax1.set(title=f"{target} (original, 0-4)", xlabel=target, ylabel="records")
+        if target_bin == target:
+            fig, ax2 = plt.subplots(figsize=(4, 3.2))
+            panels = []
+        else:
+            fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(9, 3.2), gridspec_kw={"width_ratios": [5, 2]})
+            counts = df[target].value_counts().sort_index()
+            ax1.bar(counts.index.astype(str), counts.values, color=SINGLE_COLOR, width=0.7)
+            # Range of the original codes, e.g. Cleveland num: "0-4".
+            low, high = (_int_label(str(v)) for v in (df[target].min(), df[target].max()))
+            ax1.set(title=f"{target} (original, {low}-{high})", xlabel=target, ylabel="records")
+            panels = [(ax1, counts.values)]
 
         counts_bin = df[target_bin].value_counts().sort_index()
         labels = counts_bin.index.astype(str)
         ax2.bar(labels, counts_bin.values, color=[CLASS_COLORS[c] for c in labels], width=0.6)
-        ax2.set(title=f"{target_bin} ({target} > 0)", xlabel=target_bin, ylabel="records")
+        rule = "binary target" if target_bin == target else f"{target} > {threshold}"
+        ax2.set(title=f"{target_bin} ({rule})", xlabel=target_bin, ylabel="records")
+        panels.append((ax2, counts_bin.values))
 
-        for ax, values in ((ax1, counts.values), (ax2, counts_bin.values)):
+        for ax, values in panels:
             ax.grid(axis="x", visible=False)
             for patch, value in zip(ax.patches, values):
                 ax.annotate(f"{value}", (patch.get_x() + patch.get_width() / 2, patch.get_height()),

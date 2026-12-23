@@ -25,6 +25,9 @@ checkpoints/
 *.pt
 *.pkl
 *.joblib
+*.safetensors
+models/*
+!models/.gitkeep
 
 # Secrets
 .env

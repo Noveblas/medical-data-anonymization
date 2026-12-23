@@ -1,9 +1,11 @@
-"""Phase 1 pipeline: load -> validate -> clean -> split -> impute -> describe.
+"""Phase 1 pipeline: load -> validate -> clean -> (subsample) -> split -> impute -> describe.
 
 Data flow:
 
     raw file --load_raw--> raw --validate_raw--> (report)
-        raw --clean--> data (full, still with missing values)
+        raw --clean_with_report--> data (full, still with missing values)
+                                   + cleaning_steps.csv (rows removed by each rule)
+        data --subsample--> data (only if the config has `subsample`)
         data --split_data--> train / val / test
         train --fit_imputer--> fill values  (learned from train ONLY)
         each split --apply_imputer--> data/processed/<name>/{train,val,test}.csv
@@ -15,15 +17,17 @@ from __future__ import annotations
 import logging
 
 import matplotlib.pyplot as plt
+import pandas as pd
 
-from anonml.config import output_dirs, validate_data_config
+from anonml.config import binary_target, output_dirs, validate_data_config
 from anonml.data import (
     apply_imputer,
-    clean,
+    clean_with_report,
     fit_imputer,
     load_raw,
     split_data,
     split_summary,
+    subsample,
     validate_raw,
 )
 from anonml.eda import plots, privacy, profiling
@@ -34,21 +38,44 @@ from anonml.utils.seed import set_seed
 def prepare_data(cfg: dict, logger: logging.Logger | None = None) -> dict:
     """Load, validate, clean, split and impute. Saves the processed splits.
 
-    Returns a dict with the cleaned full data ('data'), the imputed splits
-    ('train', 'val', 'test'), the original training split ('train_before_imputation'),
-    the validation report and the fill values.
+    Returns a dict with the cleaned full data ('data', after the optional
+    subsample), the imputed splits ('train', 'val', 'test'), the original
+    training split ('train_before_imputation'), the validation report, the
+    fill values and the table of cleaning steps ('cleaning_steps').
     """
     log = logger or logging.getLogger("anonml")
     validate_data_config(cfg)
     set_seed(cfg["seed"])
-    processed_dir = ensure_dir(output_dirs(cfg)["processed"])
+    dirs = output_dirs(cfg)
+    processed_dir = ensure_dir(dirs["processed"])
 
     raw = load_raw(cfg)
     report = validate_raw(raw, cfg)
     log.info("Loaded %s: %d rows x %d columns, SHA-256 OK", cfg["raw_file"], *raw.shape)
     log.info("Missing values: %s (%d rows)", report["missing_per_column"], report["rows_with_missing"])
 
-    data = clean(raw, cfg)
+    data, steps = clean_with_report(raw, cfg)
+    for step in steps[1:]:  # steps[0] is the raw row count
+        log.info("Cleaning (%s) %s: %d rows removed, %d left",
+                 step["step"], step["rule"], step["rows_removed"], step["rows_after"])
+
+    # Optional subsample (big datasets), drawn BEFORE the split. Everything after
+    # this point (split, EDA tables, privacy tables) uses only these rows.
+    if cfg.get("subsample"):
+        opts = cfg["subsample"]
+        before = len(data)
+        data = subsample(data, cfg)
+        if len(data) == before:
+            log.info("Subsample: n=%d >= %d clean rows, all rows kept", opts["n"], before)
+        else:
+            log.info("Subsample: %d of %d clean rows (seed %s, stratified by %s)",
+                     len(data), before, opts.get("seed", cfg["seed"]), opts.get("stratify"))
+        steps.append({"step": "subsample", "rule": f"random sample of n={opts['n']}",
+                      "rows_removed": before - len(data), "rows_after": len(data)})
+    cleaning_steps = pd.DataFrame(steps)
+    if "tables" in dirs:
+        save_table(cleaning_steps, ensure_dir(dirs["tables"]) / "cleaning_steps.csv")
+
     train, val, test = split_data(data, cfg)
     log.info("Split (stratified by %s): train=%d, val=%d, test=%d",
              cfg.get("stratify"), len(train), len(val), len(test))
@@ -75,6 +102,7 @@ def prepare_data(cfg: dict, logger: logging.Logger | None = None) -> dict:
         "train_before_imputation": train,
         "report": report,
         "fill_values": fill_values,
+        "cleaning_steps": cleaning_steps,
     }
 
 
@@ -91,7 +119,10 @@ def run_eda(cfg: dict, logger: logging.Logger | None = None) -> dict:
     tables_dir, figures_dir = ensure_dir(dirs["tables"]), ensure_dir(dirs["figures"])
 
     target = cfg["target"]
-    target_bin = cfg["binarize_target"]["new_name"]
+    target_bin = binary_target(cfg)  # Cleveland: num_bin; Ulianova: cardio (= target)
+    # Do not repeat the column when the target is already binary.
+    target_columns = [target] if target_bin == target else [target, target_bin]
+    threshold = (cfg.get("binarize_target") or {}).get("threshold", 0)
     eda_cfg = cfg.get("eda") or {}
     factor = eda_cfg.get("iqr_factor", 1.5)
     k_values = eda_cfg.get("k_values", [3, 5, 10])
@@ -106,7 +137,7 @@ def run_eda(cfg: dict, logger: logging.Logger | None = None) -> dict:
     tables = {
         "column_profile": profiling.column_profile(data, cfg),
         "categorical_counts": profiling.value_counts_table(data, cfg["categorical"]),
-        "target_distribution": profiling.value_counts_table(data, [target, target_bin]),
+        "target_distribution": profiling.value_counts_table(data, target_columns),
         "outliers_iqr": profiling.outliers_iqr(data, cfg["numeric"], factor),
         "outlier_records": profiling.outlier_records(data, cfg["numeric"], factor),
         "correlations_spearman": corr,
@@ -120,11 +151,13 @@ def run_eda(cfg: dict, logger: logging.Logger | None = None) -> dict:
     for name, table in tables.items():
         save_table(table, tables_dir / f"{name}.csv", index=(name == "correlations_spearman"))
     save_json(prepared["report"], tables_dir / "validation_report.json")
+    # Already saved by prepare_data; added here so the summary lists every table.
+    tables["cleaning_steps"] = prepared["cleaning_steps"]
     log.info("%d tables saved in %s", len(tables), tables_dir)
 
     # --- Figures --------------------------------------------------------------
     figures = {
-        "target_distribution": plots.plot_target(data, target, target_bin),
+        "target_distribution": plots.plot_target(data, target, target_bin, threshold),
         "numeric_distributions": plots.plot_numeric_distributions(train, cfg["numeric"], target_bin),
         "numeric_boxplots": plots.plot_numeric_boxplots(train, cfg["numeric"], target_bin),
         "categorical_counts": plots.plot_categorical_counts(train, cfg["categorical"], target_bin),

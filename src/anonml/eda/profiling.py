@@ -6,11 +6,13 @@ from __future__ import annotations
 
 import pandas as pd
 
+from anonml.config import binary_target
+
 
 def column_profile(df: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     """One row per column with its role, missing values and basic statistics."""
     target = cfg["target"]
-    target_bin = (cfg.get("binarize_target") or {}).get("new_name")
+    target_bin = binary_target(cfg)  # equal to target if the target is already binary
     rows = []
     for col in df.columns:
         values = df[col]
@@ -108,8 +110,9 @@ def correlation_columns(df: pd.DataFrame, cfg: dict) -> list[str]:
     """
     binary = [c for c in cfg["categorical"] if df[c].nunique() == 2]
     targets = [cfg["target"]]
-    target_bin = (cfg.get("binarize_target") or {}).get("new_name")
-    if target_bin in df.columns:
+    target_bin = binary_target(cfg)
+    # Add the binary target only if it is a different column (not for Ulianova 'cardio').
+    if target_bin != cfg["target"] and target_bin in df.columns:
         targets.append(target_bin)
     return list(cfg["numeric"]) + binary + targets
 
@@ -123,7 +126,7 @@ def correlation_matrix(df: pd.DataFrame, cfg: dict) -> pd.DataFrame:
 
 
 def target_rate_by_category(df: pd.DataFrame, categorical: list[str], target_bin: str) -> pd.DataFrame:
-    """For each value of each categorical column: number of records and % with the disease."""
+    """For each value of each categorical column: number of records and % with target_bin = 1."""
     parts = []
     for col in categorical:
         grouped = df.groupby(col, dropna=False)[target_bin].agg(["count", "mean"]).reset_index()
