@@ -6,8 +6,9 @@ Anonymizing alone proves nothing: privacy and utility must both be measured.
 
 ## Methods
 - Main method: microaggregation based on K-means.
-- Candidates to compare: K-medians, K-medoids, DBSCAN, Kernel K-means.
-- A simple non-ML baseline is also required. Not chosen yet: propose options.
+- Non-ML baseline: MDAV. Reference: the original data.
+- Synthetic data from pretrained models: TabPFN and Qwen3-1.7B (three variants).
+- Not implemented: K-medians, K-medoids, DBSCAN, Kernel K-means.
 
 ## Course requirements
 - The ML anonymization code must be our own (pretrained models allowed).
@@ -19,16 +20,18 @@ Anonymizing alone proves nothing: privacy and utility must both be measured.
 - Do not write the text of the report.
 
 ## Deliverables and deadline
-- The poster is not built in this repo.
-- Code
+- Code and README.
+- Report (PDF, at most 5 pages without references); sources in report/.
+- Poster; it is not built in this repo.
+- Final submission: 14-16 December 2026 (tentative dates of the course guide).
 
 ## Team
 - 3 students, 3-4 hours per week each, new to this topic.
 - Mac and Windows (PowerShell), VS Code. GPUs available: RTX 5060/5070.
 
 ## Data
-1. Heart Disease Cleveland (UCI): current dataset.
-2. Cardiovascular Disease (Ulianova): later.
+1. Heart Disease Cleveland (UCI): configs/.
+2. Cardiovascular Disease (Ulianova): configs/ulianova/, 7,000-row subset.
 Raw data goes in data/raw/ and is never modified or committed.
 
 ## Conventions
@@ -46,5 +49,6 @@ Raw data goes in data/raw/ and is never modified or committed.
 - Split data before fitting any predictive step, to avoid leakage.
 - Run the code and tests before saying something works.
 
-Current file: data/raw/processed.cleveland.data (no header, "?" = missing, target "num").
+Raw files: data/raw/processed.cleveland.data (no header, "?" = missing, target "num")
+and data/raw/cardio_train.csv (";" separator, header, target "cardio").
 Read data/README.md for column descriptions before working with the data.

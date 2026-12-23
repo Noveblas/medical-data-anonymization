@@ -5,6 +5,7 @@ Data files are **not versioned** in this repository (see `.gitignore`). Each tea
 ## Heart Disease (Cleveland subset)
 
 - **Source:** UCI Machine Learning Repository, id 45 – https://archive.ics.uci.edu/dataset/45/heart+disease
+- **Licence:** CC BY 4.0
 - **File used:** `processed.cleveland.data`
 - **Place it at:** `data/raw/processed.cleveland.data`
 
@@ -98,6 +99,7 @@ The dataset authors ask that publications using the data name the principal inve
 
 - **Source:** Kaggle, "Cardiovascular Disease dataset" by Svetlana Ulianova –
   https://www.kaggle.com/datasets/sulianova/cardiovascular-disease-dataset
+- **Licence:** listed as "Unknown" on Kaggle (checked on 2026-12-23); the data is not redistributed here
 - **File used:** `cardio_train.csv`
 - **Place it at:** `data/raw/cardio_train.csv`
 
